@@ -1,5 +1,7 @@
 # Itinerary Mate
 
+> **Retired. Atlas is the only product being worked on:** [atlas.nhihadhassan.ca](https://atlas.nhihadhassan.ca), code in [`atlas/`](atlas/README.md). Everything below describes the old app, which is [waiting to be removed](docs/atlas/REMOVE-LEGACY.md).
+
 > This document covers the existing Itinerary Mate app. For the Atlas rebuild, start with the [Atlas PRD](docs/atlas/README.md), [approved visual references](docs/atlas/VISUAL.md) and [implementation plan](docs/atlas/PLAN.md).
 
 **Live demo:** https://itinerary-mate.vercel.app
