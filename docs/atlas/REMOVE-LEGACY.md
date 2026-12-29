@@ -57,7 +57,7 @@ For option A, deploy only a redirect plus a replacement `/sw.js` that clears the
 
 ## Step 4 · Tidy up
 
-- [ ] GitHub: new description and homepage. Optionally rename the repository to `atlas`.
+- [x] GitHub: new description and homepage. Optionally rename the repository to `atlas`.
 - [x] Close the Dependabot pull requests 4 and 5 (old app only).
 - [ ] Delete merged and old-app branches and unused worktrees. Check each for uncommitted work first; `laughing-brattain-799e85` had one changed file on 29 December.
 - [ ] Move the private PDFs in the local `docs/` folder and `easyItinerary-reference/` out of the project. They are not in Git, so do not delete them without a copy.
