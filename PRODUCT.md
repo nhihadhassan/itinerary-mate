@@ -1,5 +1,7 @@
 # Itinerary Mate Product Brief
 
+> This document covers the existing Itinerary Mate app. For the Atlas rebuild, start with the [Atlas PRD](docs/atlas/README.md), [approved visual references](docs/atlas/VISUAL.md) and [implementation plan](docs/atlas/PLAN.md).
+
 ## Register
 
 Product UI. The design serves planning, editing, and travel-day use.

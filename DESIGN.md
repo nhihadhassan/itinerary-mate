@@ -1,5 +1,7 @@
 # Itinerary Mate Design System
 
+> This document covers the existing Itinerary Mate app. For the Atlas rebuild, start with the [Atlas PRD](docs/atlas/README.md), [approved visual references](docs/atlas/VISUAL.md) and [implementation plan](docs/atlas/PLAN.md).
+
 ## Intent
 
 Itinerary Mate should feel like a calm travel cockpit: structured, quick to scan, warm enough for personal trips, and restrained enough to trust with costs and bookings.

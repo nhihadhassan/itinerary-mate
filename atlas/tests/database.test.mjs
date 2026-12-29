@@ -1,0 +1,97 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { PGlite } from "@electric-sql/pglite";
+import { readFile } from "node:fs/promises";
+test("authenticated isolation, grant, replay, stale edits and revocation", async () => {
+  const db = new PGlite();
+  try {
+    await db.exec(
+      "create role authenticated;create role anon;create role service_role",
+    );
+    await db.exec(
+      await readFile(
+        "supabase/migrations/20261229143956_atlas_private_sync.sql",
+        "utf8",
+      ),
+    );
+    const key = (x) => "user_" + x;
+    const sync = async (x, action, args = {}) =>
+      (
+        await db.query("select atlas.sync($1,$2,$3) as r", [
+          key(x),
+          action,
+          JSON.stringify(args),
+        ])
+      ).rows[0].r;
+    for (const x of ["a", "b", "c"]) await sync(x, "connect");
+    await db.exec("set role authenticated");
+    await assert.rejects(sync("a", "read"), /permission denied/);
+    await assert.rejects(db.query("select * from atlas.plan"));
+    await db.exec("reset role");
+    await assert.rejects(sync("e", "read"), /enrolled/);
+    const snapshot = { saved: ["japan"], trips: [] };
+    assert.ok((await sync("a", "save", { base: 0, snapshot })).accepted);
+    assert.deepEqual(
+      (await sync("a", "save", { base: 0, snapshot: {} })).snapshot,
+      snapshot,
+    );
+    assert.deepEqual((await sync("b", "read")).snapshot.saved, []);
+    const recipient = (await sync("b", "read")).subject;
+    let user = "a";
+    const actor = (x) => (user = x);
+    const id = crypto.randomUUID(),
+      op = crypto.randomUUID();
+    const run = (action, payload = {}, base = 0, operation = op) =>
+      sync(user, action, { pid: id, base, op: operation, payload });
+    const body = { id, items: [], stops: [] };
+    assert.equal((await run("write", body)).revision, 1);
+    assert.equal((await run("write", body)).revision, 1);
+    await assert.rejects(
+      run("write", { ...body, title: "different" }),
+      /mismatch/,
+    );
+    for (const role of ["viewer", "editor"]) {
+      const token = await run("invite", { subject: recipient, role });
+      await actor("c");
+      await assert.rejects(run("accept", {}, 0, token), /unavailable/);
+      await actor("b");
+      assert.deepEqual(await run("list"), []);
+      await run("accept", {}, 0, token);
+      await assert.rejects(run("accept", {}, 0, token), /unavailable/);
+      assert.equal((await run("list"))[0].permission, role);
+      if (role === "viewer")
+        await assert.rejects(run("write", body, 1), /denied/);
+      else {
+        await assert.rejects(
+          run("write", { ...body, deleted: 12 }, 1),
+          /Owner/,
+        );
+        assert.equal((await run("write", body, 1)).revision, 2);
+        assert.ok((await run("write", body, 1, crypto.randomUUID())).conflict);
+      }
+      await actor("a");
+      await run("revoke", { subject: recipient });
+      await actor("b");
+      assert.deepEqual(await run("list"), []);
+      await assert.rejects(run("write", body, 2), /denied/);
+      await actor("a");
+    }
+    await db.exec(
+      "delete from atlas.meter where product='map';insert into atlas.meter values('map',true,10,1,8,now(),now()+interval '1 day')",
+    );
+    const reserve = async () =>
+      (await db.query("select atlas.reserve('map',gen_random_uuid(),1) as ok"))
+        .rows[0].ok;
+    assert.equal(
+      (await Promise.all(Array.from({ length: 20 }, reserve))).filter(Boolean)
+        .length,
+      1,
+    );
+    await db.exec(
+      "update atlas.meter set used=0, headroom=10,observed=now()-interval '25 hours'",
+    );
+    assert.equal(await reserve(), false);
+  } finally {
+    await db.close();
+  }
+});
