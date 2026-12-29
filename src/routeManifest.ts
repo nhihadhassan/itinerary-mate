@@ -77,7 +77,7 @@ function utilityRoutes(tripId: TripId, label: string, prefix: string): AppRouteD
     mode: tripId === "portugal-2026" && prefix.endsWith("/plan") ? "plan" : tripId === "portugal-2026" ? "actual" : undefined,
     indexable: false,
     title: `${label} ${viewLabel(view)} | Itinerary Mate`,
-    description: `${viewLabel(view)} tools for the ${label.toLowerCase()} trip in Itinerary Mate.`,
+    description: `${viewLabel(view)} tools for the ${tripName(label)} trip in Itinerary Mate.`,
   }));
 }
 
@@ -85,15 +85,20 @@ function viewLabel(view: RouteView) {
   return view === "dashboard" ? "Overview" : view === "maps" ? "Map Export" : view[0].toUpperCase() + view.slice(1);
 }
 
+/** Country names keep their capital; the Portugal plan reads as "planned Portugal". */
+function tripName(label: string) {
+  return /plan$/i.test(label) ? "planned Portugal" : label;
+}
+
 function descriptionFor(label: string, view: RouteView) {
-  const lower = label.toLowerCase();
+  const name = tripName(label);
   switch (view) {
-    case "dashboard": return `See the ${lower} trip at a glance, including its route, next actions, logistics, and planning notes.`;
-    case "itinerary": return `Follow the ${lower} trip day by day with places, timing, route context, and useful map links.`;
-    case "calendar": return `See the ${lower} trip schedule across dates, flights, stays, route days, and flexible stops.`;
-    case "places": return `Browse the saved places and route ideas that make up the ${lower} trip.`;
-    case "journal": return `Read the ${lower} trip as an evidence-based travel journal, with visited places and practical spending context.`;
-    default: return `Review the ${lower} trip in Itinerary Mate.`;
+    case "dashboard": return `See the ${name} trip at a glance, including its route, next actions, logistics, and planning notes.`;
+    case "itinerary": return `Follow the ${name} trip day by day with places, timing, route context, and useful map links.`;
+    case "calendar": return `See the ${name} trip schedule across dates, flights, stays, route days, and flexible stops.`;
+    case "places": return `Browse the saved places and route ideas that make up the ${name} trip.`;
+    case "journal": return `Read the ${name} trip as an evidence-based travel journal, with visited places and practical spending context.`;
+    default: return `Review the ${name} trip in Itinerary Mate.`;
   }
 }
 

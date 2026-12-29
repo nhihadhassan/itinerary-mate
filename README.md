@@ -1,16 +1,27 @@
 # Itinerary Mate
 
+> **Retired. Atlas is the only product being worked on:** [atlas.nhihadhassan.ca](https://atlas.nhihadhassan.ca), code in [`atlas/`](atlas/README.md). Everything below describes the old app, which is [waiting to be removed](docs/atlas/REMOVE-LEGACY.md).
+
 > This document covers the existing Itinerary Mate app. For the Atlas rebuild, start with the [Atlas PRD](docs/atlas/README.md), [approved visual references](docs/atlas/VISUAL.md) and [implementation plan](docs/atlas/PLAN.md).
 
 **Live demo:** https://itinerary-mate.vercel.app
 
-Itinerary Mate is a local-first multi-trip itinerary tracker built with Vite, React, and TypeScript — a travel command center with editable day-by-day cards, multi-currency budget dashboards, flight/lodging tracking, OpenStreetMap previews, CSV export, dark mode, and offline PWA support. It currently includes:
+Itinerary Mate is a local-first multi-trip itinerary tracker built with Vite, React, and TypeScript — a travel command center with editable day-by-day cards, multi-currency budget dashboards, flight/lodging tracking, OpenStreetMap map previews, CSV export, dark mode, and offline PWA support. It currently includes:
 
 - Japan Trip: the original September 1-30, 2026 planner with JPY source budgets and CAD comparison.
 - Peru Trip: a July 11-26, 2026 Wanderlog import enriched from the local Wanderlog PDF, with 55 dated cards, exact route-leg timing text, 16 daily route summaries, 4 flights, 10 lodging blocks, 2 train/transit blocks, 19 imported CAD expenses, and PEN + CAD planning displays.
 - Portugal Trip: a June 8-24, 2026 mainland Portugal plan plus an evidence-based Actual mode with 57 visit records, 103 itemized expenses, a reconciled CA$4,563.76 total, actual-route maps, editable visit status, and an exportable travel Journal.
 
 The app is designed as a travel command center: editable cards, budget dashboards, lodging and flight tracking, attachment placeholders, route suggestions, OpenStreetMap-based map previews, CSV export, dark mode, and offline-ready PWA basics.
+
+## Stack
+
+| Concern | Choice |
+| --- | --- |
+| Framework | Vite, React, TypeScript |
+| Maps | Leaflet for day-by-day location previews |
+| Storage | Local-first — trips persist in the browser, exportable as CSV/JSON |
+| Money | Multi-currency budget lines with per-trip conversion |
 
 ## Run Locally
 
@@ -51,7 +62,7 @@ pnpm preview
 - `src/portugalItinerary.ts`: Portugal trip seed data from the Google Docs PDF and Wanderlog PDF, including flights, hotels, activities, attachments, route summaries, and region calendar blocks.
 - `src/portugalActualTrip.ts`: sanitized completed-trip visits, itemized expenses, journal chapters, and Markdown export data. Private source PDFs remain git-ignored.
 - `src/lib/placeParsing.ts`: Google Maps URL parsing helpers adapted from the MIT-licensed `Dobidop/easyItinerary` reference.
-- `src/lib/openMapServices.ts`: future-ready wrappers for free/open POI and routing services: Photon, Nominatim, Overpass, and OSRM.
+- `src/lib/openMapServices.ts`: place search through Photon.
 - `src/tripTypes.ts`: shared trip, activity, flight, hotel, attachment, and route suggestion types.
 - `src/importTemplates/peruWanderlogTemplate.ts`: paste-ready format for adding more Peru details from Wanderlog, Google Docs, emails, or notes.
 - `docs/easyItinerary-reference.md`: downloaded reference inventory for useful EasyItinerary functions and future adaptation notes.
@@ -83,7 +94,7 @@ Keep private documents out of localStorage. Attachment records are metadata only
 
 ## Offline And PWA Notes
 
-The app registers a simple service worker in production builds. It caches the core app shell and same-origin files so saved localStorage edits remain available offline.
+The app registers a simple service worker in production builds. It precaches the built app files, so the app opens offline with your saved edits after one online visit.
 
 Limitations:
 
@@ -98,9 +109,8 @@ Limitations:
 Itinerary Mate no longer loads the Google Maps JavaScript API. Maps and future POI enrichment are designed around free/open services:
 
 - OpenStreetMap raster tiles for map previews.
-- Photon and Nominatim for place search/geocoding.
-- Overpass for public OSM place tags such as website, hours, phone, cuisine, and address when available.
-- OSRM for rough route estimates when coordinates exist.
+- Photon for place search.
+- OpenStreetMap standard tiles for maps.
 
 These services are not a replacement for Google Places review/rating data. Public endpoints can be rate-limited or unavailable, so the app keeps saved itinerary data local and treats live POI enrichment as optional.
 
@@ -122,6 +132,8 @@ Recommended path: GitHub + Vercel dashboard.
 The repo includes `vercel.json` with the Vite build settings.
 
 ## QA Checklist
+
+Run `pnpm build`, `pnpm validate:production` and `pnpm validate:portugal-actual`. The last one checks booking codes listed in the gitignored `scripts/sensitive-tokens.local.txt`.
 
 - Run `pnpm build`.
 - Check Japan and Peru tabs.

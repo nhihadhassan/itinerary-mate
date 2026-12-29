@@ -1,8 +1,6 @@
 import type { RouteSuggestion, Trip, TripActivity, TripAttachment, TripFlight, TripHotel } from "./tripTypes";
 
 export const PERU_CAD_TO_PEN = 2.5;
-export const PERU_WANDERLOG_URL = "https://wanderlog.com/plan/ovvfbwnqqrtasylt/trip-to-peru";
-export const PERU_GOOGLE_DOC_URL = "https://docs.google.com/document/d/1huAZVsFsUmAh80jzrkG6IzBke6sNUKhoJp3wjIOjJfI/edit?tab=t.ydmxzx6uluaw";
 export const PERU_WANDERLOG_PDF_SOURCE = "~/Downloads/Trip to Peru – Wanderlog.pdf";
 
 const scenic = (name: string) =>
@@ -19,21 +17,21 @@ const commonsDirectUrls: Record<string, string> = {
     "https://upload.wikimedia.org/wikipedia/commons/thumb/1/12/Pisac_archaeological_site.jpg/1280px-Pisac_archaeological_site.jpg",
   "Awana Kancha - panoramio.jpg": "https://upload.wikimedia.org/wikipedia/commons/1/14/Awana_Kancha_-_panoramio.jpg",
   "Posvátný incký chrám Qenko - panoramio.jpg":
-    "https://upload.wikimedia.org/wikipedia/commons/thumb/a/a0/Posv%C3%A1tn%C3%BD_inck%C3%BD_chr%C3%A1m_Qenko_-_panoramio.jpg/1280px-Posv%C3%A1tn%C3%BD_inck%C3%BD_chr%C3%A1m_Qenko_-_panoramio.jpg",
+    "https://upload.wikimedia.org/wikipedia/commons/thumb/e/ed/Posv%C3%A1tn%C3%BD_inck%C3%BD_chr%C3%A1m_Qenko_-_panoramio.jpg/1280px-Posv%C3%A1tn%C3%BD_inck%C3%BD_chr%C3%A1m_Qenko_-_panoramio.jpg",
   "Templo de San Blas, Cusco, Perú, 2015-07-31, DD 64.JPG":
-    "https://upload.wikimedia.org/wikipedia/commons/thumb/6/6f/Templo_de_San_Blas%2C_Cusco%2C_Per%C3%BA%2C_2015-07-31%2C_DD_64.JPG/1280px-Templo_de_San_Blas%2C_Cusco%2C_Per%C3%BA%2C_2015-07-31%2C_DD_64.JPG",
+    "https://upload.wikimedia.org/wikipedia/commons/thumb/4/40/Templo_de_San_Blas%2C_Cusco%2C_Per%C3%BA%2C_2015-07-31%2C_DD_64.JPG/1280px-Templo_de_San_Blas%2C_Cusco%2C_Per%C3%BA%2C_2015-07-31%2C_DD_64.JPG",
   "San Pedro Market in Cusco, Peru.jpg":
-    "https://upload.wikimedia.org/wikipedia/commons/thumb/a/a8/San_Pedro_Market_in_Cusco%2C_Peru.jpg/1280px-San_Pedro_Market_in_Cusco%2C_Peru.jpg",
-  "Ausangate.jpg": "https://upload.wikimedia.org/wikipedia/commons/thumb/8/8c/Ausangate.jpg/1280px-Ausangate.jpg",
-  "Colca Canyon Puno.jpg": "https://upload.wikimedia.org/wikipedia/commons/thumb/1/17/Colca_Canyon_Puno.jpg/1280px-Colca_Canyon_Puno.jpg",
+    "https://upload.wikimedia.org/wikipedia/commons/thumb/3/36/San_Pedro_Market_in_Cusco%2C_Peru.jpg/1280px-San_Pedro_Market_in_Cusco%2C_Peru.jpg",
+  "Ausangate.jpg": "https://upload.wikimedia.org/wikipedia/commons/d/dd/Ausangate.jpg",
+  "Colca Canyon Puno.jpg": "https://upload.wikimedia.org/wikipedia/commons/thumb/1/13/Colca_Canyon_Puno.jpg/1280px-Colca_Canyon_Puno.jpg",
   "Paracas National Reserve.jpg":
-    "https://upload.wikimedia.org/wikipedia/commons/thumb/6/69/Paracas_National_Reserve.jpg/1280px-Paracas_National_Reserve.jpg",
+    "https://upload.wikimedia.org/wikipedia/commons/thumb/c/c6/Paracas_National_Reserve.jpg/1280px-Paracas_National_Reserve.jpg",
   "Ballestas Islands Pérou 2011.jpg":
-    "https://upload.wikimedia.org/wikipedia/commons/thumb/2/28/Ballestas_Islands_P%C3%A9rou_2011.jpg/1280px-Ballestas_Islands_P%C3%A9rou_2011.jpg",
+    "https://upload.wikimedia.org/wikipedia/commons/thumb/1/1d/Ballestas_Islands_P%C3%A9rou_2011.jpg/1280px-Ballestas_Islands_P%C3%A9rou_2011.jpg",
   "Huacachina - Ica, Peru.jpg":
-    "https://upload.wikimedia.org/wikipedia/commons/thumb/b/b9/Huacachina_-_Ica%2C_Peru.jpg/1280px-Huacachina_-_Ica%2C_Peru.jpg",
+    "https://upload.wikimedia.org/wikipedia/commons/thumb/b/b3/Huacachina_-_Ica%2C_Peru.jpg/1280px-Huacachina_-_Ica%2C_Peru.jpg",
   "Lima, Peru Skyline - 6907521554.jpg":
-    "https://upload.wikimedia.org/wikipedia/commons/thumb/6/66/Lima%2C_Peru_Skyline_-_6907521554.jpg/1280px-Lima%2C_Peru_Skyline_-_6907521554.jpg",
+    "https://upload.wikimedia.org/wikipedia/commons/b/bc/Lima%2C_Peru_Skyline_-_6907521554.jpg",
 };
 
 const commonsFile = (fileName: string) =>
@@ -221,7 +219,7 @@ const pdfActivityDetails: Record<string, Partial<TripActivity>> = {
     isRouteEstimate: false,
     transportMode: "train",
     description: "The rail leg into Aguas Calientes.",
-    notes: "Wanderlog PDF: Ollantaytambo -> Aguas Calientes departs 4:06 PM. Confirmation K9V7O9.",
+    notes: "Wanderlog PDF: Ollantaytambo -> Aguas Calientes departs 4:06 PM.",
   },
   "4|Aguas Calientes": {
     travelTimeFromPrevious: "3 hr 37 min · 90.5 mi from Inca Rail",
@@ -247,7 +245,7 @@ const pdfActivityDetails: Record<string, Partial<TripActivity>> = {
     isRouteEstimate: false,
     transportMode: "train",
     description: "Return-train admin stop before leaving Aguas Calientes.",
-    notes: "Wanderlog PDF: Aguas Calientes -> Ollantaytambo departs 2:00 PM. Confirmation T6J7R8.",
+    notes: "Wanderlog PDF: Aguas Calientes -> Ollantaytambo departs 2:00 PM.",
   },
   "5|Ollantaytambo": {
     travelTimeFromPrevious: "3 hr 33 min · 89.3 mi from Inca Rail office",
@@ -3229,7 +3227,6 @@ export const peruFlights: TripFlight[] = [
     "arrivalAirport": "Cancun International Airport (CUN)",
     "departureTime": "2026-07-11T07:15:00",
     "arrivalTime": "2026-07-11T10:15:00",
-    "confirmation": "",
     "status": "manual / not live yet",
     "notes": "Imported from Wanderlog flight section. Status is manual, not live.",
     "costCad": 1813.82,
@@ -3247,7 +3244,6 @@ export const peruFlights: TripFlight[] = [
     "arrivalAirport": "Lima Jorge Chavez International Airport (LIM)",
     "departureTime": "2026-07-11T15:25:00",
     "arrivalTime": "2026-07-11T20:40:00",
-    "confirmation": "",
     "status": "manual / not live yet",
     "notes": "Imported from Wanderlog flight section. Status is manual, not live.",
     "costCad": 1813.82,
@@ -3265,7 +3261,6 @@ export const peruFlights: TripFlight[] = [
     "arrivalAirport": "Cancun International Airport (CUN)",
     "departureTime": "2026-07-26T10:45:00",
     "arrivalTime": "2026-07-26T16:15:00",
-    "confirmation": "",
     "status": "manual / not live yet",
     "notes": "Imported from Wanderlog flight section. Status is manual, not live.",
     "costCad": 0,
@@ -3283,7 +3278,6 @@ export const peruFlights: TripFlight[] = [
     "arrivalAirport": "Toronto Pearson International Airport (YYZ)",
     "departureTime": "2026-07-26T19:40:00",
     "arrivalTime": "2026-07-27T00:40:00",
-    "confirmation": "",
     "status": "manual / not live yet",
     "notes": "Imported from Wanderlog flight section. Status is manual, not live.",
     "costCad": 0,
@@ -3312,7 +3306,6 @@ export const peruHotels: TripHotel[] = [
     "costStatus": "converted-estimate",
     "source": "Wanderlog",
     "sourceId": "515698313",
-    "confirmation": "8830-574775503",
     "notes": "Imported lodging cost from Wanderlog.",
     "latitude": -13.512908999999999,
     "longitude": -71.9753348
@@ -3334,7 +3327,6 @@ export const peruHotels: TripHotel[] = [
     "costStatus": "converted-estimate",
     "source": "Wanderlog",
     "sourceId": "777893293",
-    "confirmation": "6846218566",
     "notes": "Imported lodging cost from Wanderlog.",
     "latitude": -13.2590788,
     "longitude": -72.2604527
@@ -3356,7 +3348,6 @@ export const peruHotels: TripHotel[] = [
     "costStatus": "converted-estimate",
     "source": "Wanderlog",
     "sourceId": "942777819",
-    "confirmation": "574783520",
     "notes": "32.73 usd payable",
     "latitude": -13.1563676,
     "longitude": -72.523293
@@ -3378,7 +3369,6 @@ export const peruHotels: TripHotel[] = [
     "costStatus": "converted-estimate",
     "source": "Wanderlog",
     "sourceId": "976437118",
-    "confirmation": "574789492",
     "notes": "90.20 USD payable",
     "latitude": -13.512908999999999,
     "longitude": -71.9753348
@@ -3400,7 +3390,6 @@ export const peruHotels: TripHotel[] = [
     "costStatus": "converted-estimate",
     "source": "Wanderlog",
     "sourceId": "279946819",
-    "confirmation": "81894-574760487",
     "notes": "89.10 sol payable",
     "latitude": -16.400574499999998,
     "longitude": -71.5404465
@@ -3422,7 +3411,6 @@ export const peruHotels: TripHotel[] = [
     "costStatus": "converted-estimate",
     "source": "Wanderlog",
     "sourceId": "819930582",
-    "confirmation": "5489126910",
     "notes": "Imported lodging cost from Wanderlog.",
     "latitude": -15.6396891,
     "longitude": -71.6012556
@@ -3444,7 +3432,6 @@ export const peruHotels: TripHotel[] = [
     "costStatus": "converted-estimate",
     "source": "Wanderlog",
     "sourceId": "401589952",
-    "confirmation": "81894-574760513",
     "notes": "178.20 sol",
     "latitude": -16.400574499999998,
     "longitude": -71.5404465
@@ -3466,7 +3453,6 @@ export const peruHotels: TripHotel[] = [
     "costStatus": "converted-estimate",
     "source": "Wanderlog",
     "sourceId": "774814261",
-    "confirmation": "305417-574739374",
     "notes": "63.75 sol",
     "latitude": -13.8341766,
     "longitude": -76.2484467
@@ -3488,7 +3474,6 @@ export const peruHotels: TripHotel[] = [
     "costStatus": "converted-estimate",
     "source": "Wanderlog",
     "sourceId": "976764669",
-    "confirmation": "292424-574737330",
     "notes": "158.76 sol",
     "latitude": -14.086532499999999,
     "longitude": -75.7628489
@@ -3510,7 +3495,6 @@ export const peruHotels: TripHotel[] = [
     "costStatus": "converted-estimate",
     "source": "Wanderlog",
     "sourceId": "833484532",
-    "confirmation": "277492-574784650",
     "notes": "126.40 sol payable. might need to cancel due to far distance from airport",
     "latitude": -12.1234398,
     "longitude": -77.0312259
@@ -3525,7 +3509,6 @@ export const peruTransitBookings = [
     "arrive": "Aguas Calientes",
     "date": "2026-07-14",
     "time": "16:06",
-    "confirmationNumber": "K9V7O9",
     "costCad": 255.5
   },
   {
@@ -3535,7 +3518,6 @@ export const peruTransitBookings = [
     "arrive": "Ollantaytambo",
     "date": "2026-07-15",
     "time": "14:00",
-    "confirmationNumber": "T6J7R8",
     "costCad": 255.5
   }
 ];
@@ -3547,7 +3529,6 @@ export const peruAttachments: TripAttachment[] = [
     "fileName": "google-doc-source-needs-export.md",
     "type": "note",
     "note": "The local Wanderlog PDF provided the same detailed trip information. Paste or export the Google Doc only if it changes later.",
-    "url": "https://docs.google.com/document/d/1huAZVsFsUmAh80jzrkG6IzBke6sNUKhoJp3wjIOjJfI/edit?tab=t.ydmxzx6uluaw",
     "isSensitivePlaceholder": false
   },
   {
@@ -3583,15 +3564,15 @@ export const peruRouteSuggestions: RouteSuggestion[] = [
     "id": "peru-google-doc-needs-export",
     "tripId": "peru-2026",
     "severity": "info",
-    "title": "Wanderlog PDF is now the detailed source",
-    "detail": "The local PDF includes the same detailed trip plan as the Google Doc, including route legs, daily totals, flights, hotels, transit, and expenses."
+    "title": "Source for this plan",
+    "detail": "Route legs, daily totals, flights, hotels, transit and expenses come from the saved Wanderlog plan."
   },
   {
     "id": "peru-pdf-route-times",
     "tripId": "peru-2026",
     "severity": "info",
-    "title": "PDF route times imported",
-    "detail": "Most route connectors now use the exact travel-time text from the Wanderlog PDF. Any remaining missing items should be checked against future trip edits."
+    "title": "Route times",
+    "detail": "Most travel times match the saved plan. Check any that are missing."
   },
   {
     "id": "peru-drivers-warning",

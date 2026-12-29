@@ -1,6 +1,7 @@
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { createHash } from "node:crypto";
+import { mkdir, readdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { metadataForRoute } from "./src/metadata";
 import type { PageMetadata } from "./src/metadata";
@@ -64,6 +65,13 @@ function staticSeoPages() {
       await writeFile(join(DIST_DIR, "robots.txt"), `User-agent: *\nAllow: /\nSitemap: ${PRODUCTION_ORIGIN}/sitemap.xml\n`);
       const urls = appRoutes.filter((route) => route.indexable).map((route) => `  <url><loc>${PRODUCTION_ORIGIN}${route.path === "/" ? "/" : route.path}</loc></url>`).join("\n");
       await writeFile(join(DIST_DIR, "sitemap.xml"), `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls}\n</urlset>\n`);
+
+      // Tell the service worker which files to precache so the app opens offline.
+      const assets = (await readdir(join(DIST_DIR, "assets"))).sort().map((file) => `/assets/${file}`);
+      const buildId = createHash("sha256").update(assets.join() + template).digest("hex").slice(0, 10);
+      const workerPath = join(DIST_DIR, "sw.js");
+      const worker = await readFile(workerPath, "utf8");
+      await writeFile(workerPath, worker.replace('"__BUILD_ID__"', JSON.stringify(buildId)).replace('"__BUILD_ASSETS__"', JSON.stringify(assets)));
     },
   };
 }
@@ -72,5 +80,15 @@ export default defineConfig({
   plugins: [react(), staticSeoPages()],
   build: {
     sourcemap: false,
+    rollupOptions: {
+      output: {
+        manualChunks(id: string) {
+          if (/node_modules[\\/].*(react|react-dom|scheduler|react-router|react-router-dom)[\\/]/.test(id) && !id.includes("lucide")) return "react-vendor";
+          if (id.includes("@dnd-kit")) return "dnd-vendor";
+          if (/(peruItinerary|portugalItinerary|portugalActualTrip|japanItinerary)\.ts$/.test(id)) return "trip-data";
+          return undefined;
+        },
+      },
+    },
   },
 });

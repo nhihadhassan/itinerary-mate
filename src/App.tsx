@@ -1,11 +1,12 @@
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
-import type { Dispatch, FormEvent, ReactNode, SetStateAction } from "react";
+import type { Dispatch, FormEvent, InputHTMLAttributes, ReactNode, SetStateAction } from "react";
 import type * as Leaflet from "leaflet";
 import "leaflet/dist/leaflet.css";
 import { Link } from "react-router-dom";
 import {
   DndContext,
   DragEndEvent,
+  KeyboardSensor,
   PointerSensor,
   TouchSensor,
   useDraggable,
@@ -63,6 +64,8 @@ import { portugalActualMarkdown } from "./portugalActualTrip";
 import type { JapanExploreKind, JapanExplorePlace } from "./japanExplore";
 import type { DiscoveryKind, DiscoveryPlace, DiscoveryWindow } from "./discoveryPlaces";
 import { searchOpenPlaces } from "./lib/openMapServices";
+import { toIsoDate } from "./lib/dates";
+import { normalizeImportedTrip, repairStoredTrip, tripProblem } from "./lib/validateTrip";
 import type { OpenPlaceSearchResult } from "./lib/openMapServices";
 import type { ActualExpense, ActualVisit, RouteSuggestion, Trip, TripActivity, TripAttachment, TripCategory, TripFlight, TripHotel, TripId, TripJournalDay } from "./tripTypes";
 import type { AppRouteDefinition, RouteMode, RouteView } from "./routeManifest";
@@ -135,7 +138,72 @@ function scrollActiveIntoView(node: HTMLElement | null) {
   if (!node) return;
   const strip = node.parentElement;
   if (!strip || strip.scrollWidth <= strip.clientWidth) return;
-  node.scrollIntoView({ block: "nearest", inline: "center", behavior: "smooth" });
+  node.scrollIntoView({ block: "nearest", inline: "center", behavior: scrollBehavior() });
+}
+
+function scrollBehavior(): ScrollBehavior {
+  return window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth";
+}
+
+function plural(count: number, word: string) {
+  return `${count} ${word}${count === 1 ? "" : "s"}`;
+}
+
+/** Writes to localStorage, reporting failure (quota, blocked storage) instead of throwing. */
+function writeStored(key: string, value: unknown) {
+  try {
+    localStorage.setItem(key, JSON.stringify(value));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** Keeps a copy of saved data we are about to replace because it cannot be read. */
+function backUpStored(key: string) {
+  try {
+    const raw = localStorage.getItem(key);
+    if (raw) localStorage.setItem(`${key}.bak`, raw);
+  } catch {
+    // Storage is unavailable, so there is nothing to protect.
+  }
+}
+
+function loadChecklists(): Record<TripId, ChecklistItem[]> {
+  const defaults = makeDefaultChecklistState();
+  const stored = parseStored<Record<string, unknown>>(CHECKLIST_STORAGE_KEY);
+  if (!stored) return defaults;
+  for (const tripId of tripOrder) {
+    const list = stored[tripId];
+    if (Array.isArray(list)) defaults[tripId] = list.filter((item): item is ChecklistItem => typeof item?.text === "string");
+  }
+  return defaults;
+}
+
+/** The Japan trip keeps both northern and southern stays; only the chosen one counts. */
+function visibleHotels(trip: Trip, branch: TripBranch) {
+  if (trip.id !== "japan-2026") return trip.hotels;
+  const other = branch === "hokkaido" ? "kyushu" : "hokkaido";
+  return trip.hotels.filter((hotel) => hotel.id !== `japan-hotel-stay-${other}`);
+}
+
+/** Holds what is being typed and saves it on blur or Enter, so a half-typed value never moves or zeroes a card. */
+function DraftInput({ value, onCommit, ...props }: { value: string | number; onCommit: (draft: string) => void } & Omit<InputHTMLAttributes<HTMLInputElement>, "value" | "onChange">) {
+  const [draft, setDraft] = useState<string | null>(null);
+  function commit() {
+    if (draft === null) return;
+    if (draft !== String(value)) onCommit(draft);
+    setDraft(null);
+  }
+  return (
+    <input
+      {...props}
+      value={draft ?? value}
+      onChange={(event) => setDraft(event.target.value)}
+      onBlur={commit}
+      onKeyDown={(event) => { if (event.key === "Enter") commit(); }}
+    />
+  );
 }
 
 const categoryOptions: TripCategory[] = [
@@ -324,29 +392,28 @@ function mergeTrip(defaultTrip: Trip, storedTrip?: Trip): Trip {
   const storedBySource = new Map(storedTrip.activities.filter((activity) => activity.sourceId).map((activity) => [activity.sourceId, activity]));
   const storedByTitleDate = new Map(storedTrip.activities.map((activity) => [`${activity.title.toLowerCase()}|${activity.date || ""}`, activity]));
   const defaultIds = new Set(defaultTrip.activities.map((activity) => activity.id));
-  const mergeNotes = (baseNotes: string, storedNotes?: string) => {
-    if (!storedNotes) return baseNotes;
-    if (!baseNotes) return storedNotes;
-    if (storedNotes.includes(baseNotes)) return storedNotes;
-    if (baseNotes.includes(storedNotes)) return baseNotes;
-    return `${baseNotes}\n${storedNotes}`;
-  };
+  const deletedIds = new Set(storedTrip.deletedActivityIds || []);
   const editableMerge = (base: TripActivity, stored?: TripActivity): TripActivity => {
     if (!stored) return base;
+    if (stored.userEditedAt) return { ...base, ...stored };
     const sameCurrency = stored.currency === base.currency;
     const storedImageLooksAuto = stored.tripId === "peru-2026" && stored.imageCredit === "Wikimedia Commons";
     const shouldUseBaseImage = storedImageLooksAuto || (isImageUrl(base.imageUrl) && !isImageUrl(stored.imageUrl));
     return {
       ...base,
-      notes: mergeNotes(base.notes, stored.notes),
+      notes: stored.notes ?? base.notes,
       isBooked: stored.isBooked ?? base.isBooked,
       isCompleted: stored.isCompleted ?? base.isCompleted,
       bookingReference: stored.bookingReference || base.bookingReference,
       confirmationReference: stored.confirmationReference || base.confirmationReference,
       bookingStatus: stored.bookingStatus || base.bookingStatus,
       day: stored.day || base.day,
+      date: stored.date || base.date,
       category: stored.category || base.category,
       estimatedCost: sameCurrency ? stored.estimatedCost : base.estimatedCost,
+      estimatedCostLow: sameCurrency ? stored.estimatedCostLow ?? base.estimatedCostLow : base.estimatedCostLow,
+      estimatedCostMid: sameCurrency ? stored.estimatedCostMid ?? base.estimatedCostMid : base.estimatedCostMid,
+      estimatedCostHigh: sameCurrency ? stored.estimatedCostHigh ?? base.estimatedCostHigh : base.estimatedCostHigh,
       costLocal: sameCurrency ? stored.costLocal ?? stored.estimatedCost : base.costLocal,
       costCad: sameCurrency ? stored.costCad ?? base.costCad : base.costCad,
       costStatus: sameCurrency ? stored.costStatus || base.costStatus : base.costStatus,
@@ -359,15 +426,16 @@ function mergeTrip(defaultTrip: Trip, storedTrip?: Trip): Trip {
       attachmentIds: stored.attachmentIds?.length ? stored.attachmentIds : base.attachmentIds ?? [],
     };
   };
-  const activities = defaultTrip.activities.map((activity) =>
-    editableMerge(
-      activity,
+  const matched = new Set<TripActivity>();
+  const activities = defaultTrip.activities.filter((activity) => !deletedIds.has(activity.id)).map((activity) => {
+    const stored =
       storedById.get(activity.id) ||
-        (activity.sourceId ? storedBySource.get(activity.sourceId) : undefined) ||
-        storedByTitleDate.get(`${activity.title.toLowerCase()}|${activity.date || ""}`),
-    ),
-  );
-  const manualActivities = storedTrip.activities.filter((activity) => !defaultIds.has(activity.id) && (activity.source === "manual" || activity.id.includes("custom") || activity.id.includes("rest")));
+      (activity.sourceId ? storedBySource.get(activity.sourceId) : undefined) ||
+      storedByTitleDate.get(`${activity.title.toLowerCase()}|${activity.date || ""}`);
+    if (stored) matched.add(stored);
+    return editableMerge(activity, stored);
+  });
+  const manualActivities = storedTrip.activities.filter((activity) => !defaultIds.has(activity.id) && !matched.has(activity) && (activity.source === "manual" || activity.userEditedAt || activity.id.includes("custom") || activity.id.includes("rest")));
   const actuals = defaultTrip.actuals
     ? {
         ...defaultTrip.actuals,
@@ -391,43 +459,58 @@ function mergeTrip(defaultTrip: Trip, storedTrip?: Trip): Trip {
     flights: storedTrip.flights?.length ? storedTrip.flights : defaultTrip.flights,
     hotels: storedTrip.hotels?.length ? storedTrip.hotels : defaultTrip.hotels,
     attachments: storedTrip.attachments?.length ? storedTrip.attachments : defaultTrip.attachments,
+    deletedActivityIds: storedTrip.deletedActivityIds,
     actuals,
   };
 }
 
-function defaultState(): MultiTripState {
-  const legacy = parseStored<LegacyJapanState>(LEGACY_JAPAN_STORAGE_KEY);
+function defaultState(useLegacy = true): MultiTripState {
+  // The single-trip planner's data only seeds the first run; afterwards it would undo a reset.
+  const legacy = useLegacy ? parseStored<LegacyJapanState>(LEGACY_JAPAN_STORAGE_KEY) : null;
   const japanBranch = legacy?.branch || "hokkaido";
+  const japanCadToJpy = legacy?.cadToJpy || DEFAULT_CAD_TO_JPY;
+  const japanTrip = buildJapanTrip(legacy?.activities || defaultActivities, legacy?.stayAreas || defaultStayAreas);
   return {
     version: 2,
     activeTripId: "japan-2026",
     trips: {
-      "japan-2026": buildJapanTrip(legacy?.activities || defaultActivities, legacy?.stayAreas || defaultStayAreas),
+      "japan-2026": { ...japanTrip, currencyConfig: { ...japanTrip.currencyConfig!, localPerCad: japanCadToJpy } },
       "peru-2026": peruTrip,
       "portugal-2026": portugalTrip,
     },
     japanBranch,
-    japanCadToJpy: legacy?.cadToJpy || DEFAULT_CAD_TO_JPY,
+    japanCadToJpy,
     themePreference: "light",
     updatedAt: new Date().toISOString(),
   };
 }
 
 function loadState(): MultiTripState {
-  const defaults = defaultState();
   const stored = parseStored<MultiTripState>(MULTI_STORAGE_KEY);
-  if (!stored || stored.version !== 2 || !stored.trips) return defaults;
+  if (!stored || stored.version !== 2 || !stored.trips) {
+    backUpStored(MULTI_STORAGE_KEY);
+    return defaultState();
+  }
+  const defaults = defaultState(false);
+  const restore = (tripId: TripId) => {
+    const saved = repairStoredTrip(stored.trips[tripId]);
+    if (saved && tripProblem(saved)) {
+      backUpStored(MULTI_STORAGE_KEY);
+      return defaults.trips[tripId];
+    }
+    return mergeTrip(defaults.trips[tripId], saved);
+  };
   return {
     ...defaults,
     ...stored,
-    activeTripId: stored.activeTripId || "japan-2026",
+    activeTripId: tripOrder.includes(stored.activeTripId) ? stored.activeTripId : "japan-2026",
     japanBranch: stored.japanBranch || "hokkaido",
     japanCadToJpy: stored.japanCadToJpy || DEFAULT_CAD_TO_JPY,
     themePreference: normalizeThemePreference(stored.themePreference),
     trips: {
-      "japan-2026": mergeTrip(defaults.trips["japan-2026"], stored.trips["japan-2026"]),
-      "peru-2026": mergeTrip(peruTrip, stored.trips["peru-2026"]),
-      "portugal-2026": mergeTrip(portugalTrip, stored.trips["portugal-2026"]),
+      "japan-2026": restore("japan-2026"),
+      "peru-2026": restore("peru-2026"),
+      "portugal-2026": restore("portugal-2026"),
     },
   };
 }
@@ -441,7 +524,7 @@ function dateForTripDay(startDate: string | undefined, day: number) {
   if (!startDate) return undefined;
   const date = new Date(`${startDate}T12:00:00`);
   date.setDate(date.getDate() + Math.max(0, day - 1));
-  return date.toISOString().slice(0, 10);
+  return toIsoDate(date);
 }
 
 function formatMoney(value: number, currency: string, localPerCad = DEFAULT_CAD_TO_JPY) {
@@ -523,7 +606,7 @@ function tripDayRouteSummary(trip: Trip, day: number) {
 
 function cleanUiText(text = "") {
   return text
-    .replace(/Wanderlog PDF:\\s*/gi, "")
+    .replace(/Wanderlog PDF:\s*/gi, "")
     .replace(/Cost needs confirmation/gi, "Cost not set")
     .replace(/Timing needs confirmation/gi, "Timing not set")
     .trim();
@@ -571,7 +654,9 @@ function sumRanges(ranges: BudgetRange[]): BudgetRange {
 }
 
 function csvEscape(value: string | number | boolean | undefined) {
-  const text = String(value ?? "");
+  const raw = String(value ?? "");
+  // A leading =, +, - or @ makes a spreadsheet run the cell as a formula.
+  const text = typeof value === "string" && /^[=+\-@\t\r]/.test(raw) ? `'${raw}` : raw;
   return `"${text.replace(/"/g, '""')}"`;
 }
 
@@ -603,8 +688,13 @@ function rowsToCsv(rows: ReturnType<typeof exportRows>) {
   return [header, ...body].map((row) => row.map(csvEscape).join(",")).join("\n");
 }
 
-function copyText(text: string) {
-  return navigator.clipboard.writeText(text);
+async function copyText(text: string) {
+  try {
+    await navigator.clipboard.writeText(text);
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 function googleMapUrl(activity: Pick<TripActivity, "googleMapsQuery" | "address" | "title" | "city" | "country">) {
@@ -637,17 +727,19 @@ function App({ route, navigate }: AppProps) {
   const [activeView, setActiveView] = useState<AppView>(route?.view || "dashboard");
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [saveStatus, setSaveStatus] = useState("Saved locally");
+  const [notice, setNotice] = useState<{ text: string; undo?: () => void } | null>(null);
   const [brokenImageIds, setBrokenImageIds] = useState<Set<string>>(() => new Set());
   const [loadedImageIds, setLoadedImageIds] = useState<Set<string>>(() => new Set());
   const [japanExploreData, setJapanExploreData] = useState<{ kinds: Array<JapanExploreKind | "All">; places: JapanExplorePlace[] } | null>(null);
   const [discoveryData, setDiscoveryData] = useState<{ kinds: Array<DiscoveryKind | "All">; windows: Array<DiscoveryWindow | "All">; places: DiscoveryPlace[] } | null>(null);
   const [updateReady, setUpdateReady] = useState(false);
   const [portugalMode, setPortugalMode] = useState<PortugalMode>(() => route?.mode || parseStored<PortugalMode>(PORTUGAL_MODE_STORAGE_KEY) || "actual");
-  const [checklists, setChecklists] = useState<Record<TripId, ChecklistItem[]>>(() => parseStored<Record<TripId, ChecklistItem[]>>(CHECKLIST_STORAGE_KEY) || makeDefaultChecklistState());
+  const [checklists, setChecklists] = useState<Record<TripId, ChecklistItem[]>>(loadChecklists);
 
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 8 } }),
     useSensor(TouchSensor, { activationConstraint: { delay: 180, tolerance: 8 } }),
+    useSensor(KeyboardSensor),
   );
 
   const routedTripId = route?.tripId || state.activeTripId;
@@ -709,7 +801,7 @@ function App({ route, navigate }: AppProps) {
     [filteredActivities, selectedDay],
   );
 
-  const budget = useMemo(() => makeBudget(activeTrip, allVisibleActivities), [activeTrip, allVisibleActivities]);
+  const budget = useMemo(() => makeBudget(activeTrip, allVisibleActivities, visibleHotels(activeTrip, state.japanBranch)), [activeTrip, allVisibleActivities, state.japanBranch]);
   const routeSuggestions = useMemo(() => makeRouteSuggestions(activeTrip, allVisibleActivities), [activeTrip, allVisibleActivities]);
   const resolvedTheme = state.themePreference;
   const activeExchangeRate = getExchangeRate(activeTrip, state.japanCadToJpy);
@@ -717,7 +809,7 @@ function App({ route, navigate }: AppProps) {
     ? "Explore travel ideas"
     : activeView === "dashboard"
       ? activeTrip.title
-      : `${activeTrip.title} ${activeView === "maps" ? "map export" : activeView === "more" ? "trip tools" : activeView}`;
+      : `${activeTrip.title} ${({ itinerary: "plan", places: "explore", maps: "map export", more: "tools" } as Partial<Record<AppView, string>>)[activeView] || activeView}`;
 
   useEffect(() => {
     if (!route) return;
@@ -736,7 +828,14 @@ function App({ route, navigate }: AppProps) {
 
   useEffect(() => {
     document.documentElement.dataset.theme = resolvedTheme;
+    document.querySelector('meta[name="theme-color"]')?.setAttribute("content", resolvedTheme === "dark" ? "#0c1311" : "#285f48");
   }, [resolvedTheme]);
+
+  useEffect(() => {
+    if (!notice) return;
+    const timer = window.setTimeout(() => setNotice(null), notice.undo ? 8000 : 4000);
+    return () => window.clearTimeout(timer);
+  }, [notice]);
 
   useEffect(() => {
     setSelectedDay("All");
@@ -747,22 +846,17 @@ function App({ route, navigate }: AppProps) {
   }, [routedTripId]);
 
   useEffect(() => {
-    localStorage.setItem(
-      MULTI_STORAGE_KEY,
-      JSON.stringify({
-        ...state,
-        updatedAt: new Date().toISOString(),
-      }),
-    );
-    setSaveStatus(`Saved locally ${new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}`);
+    const saved = writeStored(MULTI_STORAGE_KEY, { ...state, updatedAt: new Date().toISOString() });
+    setSaveStatus(saved ? `Saved locally ${new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}` : "Not saved: storage is full or blocked");
+    if (!saved) setNotice({ text: "Couldn't save on this device. Export a backup from More." });
   }, [state]);
 
   useEffect(() => {
-    localStorage.setItem(CHECKLIST_STORAGE_KEY, JSON.stringify(checklists));
+    writeStored(CHECKLIST_STORAGE_KEY, checklists);
   }, [checklists]);
 
   useEffect(() => {
-    localStorage.setItem(PORTUGAL_MODE_STORAGE_KEY, JSON.stringify(portugalMode));
+    writeStored(PORTUGAL_MODE_STORAGE_KEY, portugalMode);
   }, [portugalMode]);
 
   function pathForView(view: AppView, tripId = activeTrip.id, mode: RouteMode = effectivePortugalMode) {
@@ -825,7 +919,7 @@ function App({ route, navigate }: AppProps) {
     if (activeView === "itinerary") {
       setSelectedDay("All");
       window.requestAnimationFrame(() => {
-        document.getElementById(`itinerary-day-${day}`)?.scrollIntoView({ behavior: "smooth", block: "start" });
+        document.getElementById(`itinerary-day-${day}`)?.scrollIntoView({ behavior: scrollBehavior(), block: "start" });
       });
       return;
     }
@@ -847,19 +941,25 @@ function App({ route, navigate }: AppProps) {
     });
   }
 
-  function replaceActiveTrip(nextTrip: Trip) {
-    setState((current) => ({
-      ...current,
-      trips: {
-        ...current.trips,
-        [current.activeTripId]: nextTrip,
-      },
-    }));
+  function defaultTripFor(tripId: TripId) {
+    return tripId === "japan-2026" ? buildJapanTrip() : tripId === "peru-2026" ? peruTrip : portugalTrip;
+  }
+
+  function replaceActiveTrip(backup: Trip) {
+    const imported = normalizeImportedTrip(backup);
+    const editedAt = new Date().toISOString();
+    const keptIds = new Set(imported.activities.map((activity) => activity.id));
+    const defaults = defaultTripFor(routedTripId);
+    updateActiveTrip({
+      ...imported,
+      activities: imported.activities.map((activity) => ({ ...activity, userEditedAt: editedAt })),
+      deletedActivityIds: defaults.activities.filter((activity) => !keptIds.has(activity.id)).map((activity) => activity.id),
+      actuals: imported.actuals ?? activeTrip.actuals,
+    });
   }
 
   function updateActiveChecklist(nextItems: ChecklistItem[]) {
     setChecklists((current) => ({ ...current, [activeTrip.id]: nextItems }));
-    setSaveStatus(`Saved checklist ${new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}`);
   }
 
   function addChecklistItem(text: string) {
@@ -881,14 +981,17 @@ function App({ route, navigate }: AppProps) {
   }
 
   function deleteChecklistItem(id: string) {
-    updateActiveChecklist((checklists[activeTrip.id] || []).filter((item) => item.id !== id));
+    const previous = checklists[activeTrip.id] || [];
+    updateActiveChecklist(previous.filter((item) => item.id !== id));
+    setNotice({ text: "Task deleted", undo: () => updateActiveChecklist(previous) });
   }
 
   function updateActivity(id: string, patch: Partial<TripActivity>) {
     updateActiveTrip({
       activities: activeTrip.activities.map((activity) => {
         if (activity.id !== id) return activity;
-        const nextPatch: Partial<TripActivity> = { ...patch };
+        const nextPatch: Partial<TripActivity> = { ...patch, userEditedAt: new Date().toISOString() };
+        if (patch.day !== undefined) nextPatch.date = dateForTripDay(activeTrip.startDate, patch.day) ?? activity.date;
         if (patch.estimatedCost !== undefined || patch.costLocal !== undefined) {
           const nextCost = Number(patch.costLocal ?? patch.estimatedCost ?? 0);
           nextPatch.estimatedCost = nextCost;
@@ -973,7 +1076,7 @@ function App({ route, navigate }: AppProps) {
     setExpandedId(id);
     setSelectedDay(newActivity.day);
     openView(nextView);
-    setSaveStatus(`Added ${newActivity.title}`);
+    setNotice({ text: `Added ${newActivity.title}` });
   }
 
   function addJapanExplorePlace(place: JapanExplorePlace, day: number) {
@@ -1024,7 +1127,7 @@ function App({ route, navigate }: AppProps) {
     setExpandedId(id);
     setSelectedDay(day);
     openView("itinerary");
-    setSaveStatus(`Added ${place.title} to Day ${day}`);
+    setNotice({ text: `Added ${place.title} to Day ${day}` });
   }
 
   function addOpenMapPlace(place: OpenPlaceSearchResult, day: number) {
@@ -1077,13 +1180,16 @@ function App({ route, navigate }: AppProps) {
     setExpandedId(id);
     setSelectedDay(targetDay);
     openView("itinerary");
-    setSaveStatus(`Added ${place.name} to Day ${targetDay}`);
+    setNotice({ text: `Added ${place.name} to Day ${targetDay}` });
   }
 
   function deleteActivity(id: string) {
     const item = activeTrip.activities.find((activity) => activity.id === id);
     if (!item || !window.confirm(`Delete "${item.title}" from ${activeTrip.title}?`)) return;
-    updateActiveTrip({ activities: activeTrip.activities.filter((activity) => activity.id !== id) });
+    updateActiveTrip({
+      activities: activeTrip.activities.filter((activity) => activity.id !== id),
+      deletedActivityIds: [...(activeTrip.deletedActivityIds || []), id],
+    });
     if (expandedId === id) setExpandedId(null);
   }
 
@@ -1096,7 +1202,7 @@ function App({ route, navigate }: AppProps) {
           id,
           tripId: activeTrip.id,
           day: targetDay,
-          date: activeTrip.startDate,
+          date: dateForTripDay(activeTrip.startDate, targetDay),
           city: selectedCity === "All" ? activeTrip.country : selectedCity,
           country: activeTrip.country,
           title: "Rest day block",
@@ -1125,11 +1231,16 @@ function App({ route, navigate }: AppProps) {
         ...activeTrip.activities,
       ],
     });
+    setExpandedId(id);
+    setNotice({ text: `Added a rest block to Day ${targetDay}` });
+    window.requestAnimationFrame(() => {
+      document.getElementById(`itinerary-day-${targetDay}`)?.scrollIntoView({ behavior: scrollBehavior(), block: "start" });
+    });
   }
 
   function resetActiveTrip() {
     if (!window.confirm(`Reset ${activeTrip.title} back to default data?`)) return;
-    const nextTrip = activeTrip.id === "japan-2026" ? buildJapanTrip() : activeTrip.id === "peru-2026" ? peruTrip : portugalTrip;
+    const nextTrip = defaultTripFor(activeTrip.id);
     setState((current) => ({
       ...current,
       trips: { ...current.trips, [activeTrip.id]: nextTrip },
@@ -1147,7 +1258,7 @@ function App({ route, navigate }: AppProps) {
   }
 
   function downloadCsv(rows = exportRows(filteredActivities)) {
-    const blob = new Blob([rowsToCsv(rows)], { type: "text/csv;charset=utf-8" });
+    const blob = new Blob(["\uFEFF", rowsToCsv(rows)], { type: "text/csv;charset=utf-8" });
     const url = URL.createObjectURL(blob);
     const anchor = document.createElement("a");
     anchor.href = url;
@@ -1162,15 +1273,16 @@ function App({ route, navigate }: AppProps) {
 
   useEffect(() => {
     let cancelled = false;
+    const loadFailed = () => setNotice({ text: "Couldn't load places. Reload to try again." });
     if (isJapanExploreView && !japanExploreData) {
       import("./japanExplore").then((module) => {
         if (!cancelled) setJapanExploreData({ kinds: module.japanExploreKinds, places: module.japanExplorePlaces });
-      });
+      }).catch(loadFailed);
     }
     if (isDiscoveryView && !discoveryData) {
       import("./discoveryPlaces").then((module) => {
         if (!cancelled) setDiscoveryData({ kinds: module.discoveryKinds, windows: module.discoveryWindows, places: module.discoveryPlaces });
-      });
+      }).catch(loadFailed);
     }
     return () => { cancelled = true; };
   }, [discoveryData, isDiscoveryView, isJapanExploreView, japanExploreData]);
@@ -1178,22 +1290,21 @@ function App({ route, navigate }: AppProps) {
   return (
     <div className={`app-shell trip-${activeTrip.id === "peru-2026" ? "peru" : activeTrip.id === "portugal-2026" ? "portugal" : "japan"}`}>
       <header className="topbar">
-        <a className="skip-link" href="#main-content">Skip to itinerary</a>
+        <a className="skip-link" href="#main-content">Skip to content</a>
         <div className="brand-block">
           <p className="eyebrow">Itinerary Mate</p>
           <h1>{pageHeading}</h1>
-          <p>{activeView === "discovery" ? "Research ideas for future trips" : `${[formatDate(activeTrip.startDate), formatDate(activeTrip.endDate)].filter(Boolean).join(" to ")} · ${allVisibleActivities.length} stops`}</p>
+          <p>{activeView === "discovery" ? "Research ideas for future trips" : `${[formatDate(activeTrip.startDate), formatDate(activeTrip.endDate)].filter(Boolean).join(" to ")} · ${plural(allVisibleActivities.length, "stop")}`}</p>
         </div>
         <div className="topbar-actions">
           <TripSwitcher
             activeTripId={routedTripId}
             activeView={activeView}
+            hrefFor={(tripId) => pathForView("dashboard", tripId, tripId === "portugal-2026" ? "actual" : undefined)}
             setActiveTripId={(activeTripId) => {
               updateState({ activeTripId });
               setSelectedDay("All");
-              navigateTo(pathForView("dashboard", activeTripId, activeTripId === "portugal-2026" ? "actual" : undefined));
             }}
-            openDiscovery={() => navigateTo("/explore")}
           />
           <ThemeToggle preference={state.themePreference} resolvedTheme={resolvedTheme} setPreference={(themePreference) => updateState({ themePreference })} />
           {updateReady && (
@@ -1202,9 +1313,11 @@ function App({ route, navigate }: AppProps) {
             </button>
           )}
           <span className="save-pill"><BadgeCheck size={16} aria-hidden="true" /> {saveStatus}</span>
-          <button className="ghost-button" type="button" onClick={resetActiveTrip}>
-            <RotateCcw size={17} aria-hidden="true" /> Reset trip
-          </button>
+          {!isDiscoveryView && (
+            <button className="ghost-button reset-trip-button" type="button" onClick={resetActiveTrip}>
+              <RotateCcw size={17} aria-hidden="true" /> Reset trip
+            </button>
+          )}
         </div>
       </header>
 
@@ -1232,8 +1345,8 @@ function App({ route, navigate }: AppProps) {
             <strong>{effectivePortugalMode === "actual" ? "Actual trip" : "Original plan"}</strong>
           </div>
           <div className="segmented-control" role="group" aria-label="Choose planned or actual trip">
-            <button type="button" className={effectivePortugalMode === "plan" ? "active" : ""} onClick={() => { setPortugalMode("plan"); navigateTo(pathForView(activeView === "journal" ? "dashboard" : activeView, activeTrip.id, "plan")); }}>Plan</button>
-            <button type="button" className={effectivePortugalMode === "actual" ? "active" : ""} onClick={() => { setPortugalMode("actual"); navigateTo(pathForView(activeView === "calendar" ? "dashboard" : activeView, activeTrip.id, "actual")); }}>Actual</button>
+            <button type="button" aria-pressed={effectivePortugalMode === "plan"} className={effectivePortugalMode === "plan" ? "active" : ""} onClick={() => { setPortugalMode("plan"); navigateTo(pathForView(activeView === "journal" ? "dashboard" : activeView, activeTrip.id, "plan")); }}>Plan</button>
+            <button type="button" aria-pressed={effectivePortugalMode === "actual"} className={effectivePortugalMode === "actual" ? "active" : ""} onClick={() => { setPortugalMode("actual"); navigateTo(pathForView(activeView === "calendar" ? "dashboard" : activeView, activeTrip.id, "actual")); }}>Actual</button>
           </div>
         </div>
       )}
@@ -1251,7 +1364,7 @@ function App({ route, navigate }: AppProps) {
         />
       )}
 
-      <main id="main-content" className={`main-grid ${activeView === "itinerary" ? "itinerary-main-grid" : ""} ${bookedTripIds.has(activeTrip.id) && activeView === "dashboard" ? "booked-dashboard-grid" : ""} ${isPortugalActual ? "actual-trip-main-grid" : ""} ${(isJapanExploreView || isTripCalendarView || isDiscoveryView) ? "explore-main-grid" : ""}`}>
+      <main id="main-content" tabIndex={-1} className={`main-grid ${activeView === "itinerary" ? "itinerary-main-grid" : ""} ${bookedTripIds.has(activeTrip.id) && activeView === "dashboard" ? "booked-dashboard-grid" : ""} ${isPortugalActual ? "actual-trip-main-grid" : ""} ${(isJapanExploreView || isTripCalendarView || isDiscoveryView) ? "explore-main-grid" : ""}`}>
         {!isPortugalActual && !isJapanExploreView && !isTripCalendarView && !isDiscoveryView && !(bookedTripIds.has(activeTrip.id) && activeView === "dashboard") && <aside className="side-panel">
           {activeTrip.id === "japan-2026" && (
             <section className="card route-card">
@@ -1278,7 +1391,7 @@ function App({ route, navigate }: AppProps) {
             {activeTrip.id === "japan-2026" && (
               <label className="field compact-field">
                 <span>Planning rate</span>
-                <input type="number" min="0.01" step="0.01" value={activeExchangeRate} onChange={(event) => setActiveExchangeRate(Math.max(0.01, Number(event.target.value)))} />
+                <DraftInput type="number" min="0.01" step="0.01" value={activeExchangeRate} onCommit={(draft) => { if (Number(draft) > 0) setActiveExchangeRate(Number(draft)); }} />
                 <small>{getCurrencyLabel(activeTrip)}, rough planning only</small>
               </label>
             )}
@@ -1358,7 +1471,7 @@ function App({ route, navigate }: AppProps) {
                 />
               </DndContext>
               {selectedDay === "All" ? (
-                <TripDayMapStack trip={activeTrip} activities={filteredActivities} />
+                <TripDayMapStack trip={activeTrip} activities={filteredActivities} onAddPlace={addOpenMapPlace} />
               ) : (
                 <TripMapPanel
                   trip={activeTrip}
@@ -1379,7 +1492,7 @@ function App({ route, navigate }: AppProps) {
                 setSelectedDay("All");
                 openView("itinerary");
                 window.requestAnimationFrame(() => {
-                  document.getElementById(`itinerary-day-${day}`)?.scrollIntoView({ behavior: "smooth", block: "start" });
+                  document.getElementById(`itinerary-day-${day}`)?.scrollIntoView({ behavior: scrollBehavior(), block: "start" });
                 });
               }}
             />
@@ -1401,7 +1514,7 @@ function App({ route, navigate }: AppProps) {
                   loadedImageIds={loadedImageIds}
                   setLoadedImageIds={setLoadedImageIds}
                   exchangeRate={activeExchangeRate}
-                  setSaveStatus={setSaveStatus}
+                  setSaveStatus={(text) => setNotice({ text })}
                 /> : <LoadingState label="Loading Japan places" />
             ) : (
               <PlaceBrowser
@@ -1429,12 +1542,12 @@ function App({ route, navigate }: AppProps) {
                 setBrokenImageIds={setBrokenImageIds}
                 loadedImageIds={loadedImageIds}
                 setLoadedImageIds={setLoadedImageIds}
-                setSaveStatus={setSaveStatus}
+                setSaveStatus={(text) => setNotice({ text })}
               /> : <LoadingState label="Loading travel ideas" />
           )}
 
           {activeView === "journal" && isPortugalActual && activeTrip.actuals && (
-            <PortugalJournal trip={activeTrip} setSaveStatus={setSaveStatus} />
+            <PortugalJournal trip={activeTrip} setSaveStatus={(text) => setNotice({ text })} />
           )}
 
           {activeView === "budget" && isPortugalActual && activeTrip.actuals && (
@@ -1457,8 +1570,8 @@ function App({ route, navigate }: AppProps) {
               activities={selectedDayActivities.length ? selectedDayActivities : allVisibleActivities}
               allActivities={allVisibleActivities}
               copyRows={async (rows) => {
-                await copyText(rows.map((row) => `${row.place} | ${row.address || row.query} | Day ${row.day} | ${row.category} | ${row.estimatedCost} ${row.currency} | CAD ${row.cadCost || "estimate"} | ${row.notes}`).join("\n"));
-                setSaveStatus("Copied open map rows");
+                const copied = await copyText(rows.map((row) => `${row.place} | ${row.address || row.query} | Day ${row.day} | ${row.category} | ${row.estimatedCost} ${row.currency} | CAD ${row.cadCost || "estimate"} | ${row.notes}`).join("\n"));
+                setNotice({ text: copied ? "Copied open map rows" : "Couldn't copy" });
               }}
               downloadCsv={downloadCsv}
               exchangeRate={activeExchangeRate}
@@ -1473,11 +1586,20 @@ function App({ route, navigate }: AppProps) {
                 activities={allVisibleActivities}
                 routeSuggestions={routeSuggestions}
                 replaceActiveTrip={replaceActiveTrip}
+                resetTrip={resetActiveTrip}
               />
             </Suspense>
           )}
         </div>
       </main>
+      <div className="toast-region" role="status" aria-live="polite">
+        {notice && (
+          <div className="toast">
+            <span>{notice.text}</span>
+            {notice.undo && <button type="button" onClick={() => { notice.undo?.(); setNotice(null); }}>Undo</button>}
+          </div>
+        )}
+      </div>
     </div>
   );
 }
@@ -1606,8 +1728,8 @@ function ActualTripOverview({ trip, updateVisit }: { trip: Trip; updateVisit: (i
           })}
           <div className="actual-currency-note">
             <span>Original ledger</span>
-            <strong>CA\${actuals.originalTotals.CAD.toFixed(2)} + €{actuals.originalTotals.EUR.toFixed(2)}</strong>
-            <small>Historical blend: €1 = CA\${actuals.eurToCad.toFixed(6)}</small>
+            <strong>{`CA$${actuals.originalTotals.CAD.toFixed(2)}`} + €{actuals.originalTotals.EUR.toFixed(2)}</strong>
+            <small>Historical blend: €1 = CA${actuals.eurToCad.toFixed(6)}</small>
           </div>
         </section>
       </div>
@@ -1664,7 +1786,7 @@ function ActualTripItinerary({ trip, updateVisit, markVisited }: { trip: Trip; u
           const dayTotal = expenses.reduce((sum, expense) => sum + expense.cadEquivalent, 0);
           return (
             <article className="actual-day-card" key={day.id} id={"actual-day-" + day.day}>
-              <header><div><p className="eyebrow">Day {day.day} · {formatDate(day.date)}</p><h3>{day.title}</h3><p>{day.summary}</p></div><div className="actual-day-header-side"><strong>{cadLabel(dayTotal)}<small>{expenses.length} expenses</small></strong>{visits.length > 0 && <BulkVisitButton pendingIds={dayPendingIds} markVisited={markVisited} confirmLabel="Confirm day visited" doneLabel="Day confirmed" ariaLabel={"Confirm Day " + day.day + " places as visited"} />}</div></header>
+              <header><div><p className="eyebrow">Day {day.day} · {formatDate(day.date)}</p><h3>{day.title}</h3><p>{day.summary}</p></div><div className="actual-day-header-side"><strong>{cadLabel(dayTotal)}<small>{plural(expenses.length, "expense")}</small></strong>{visits.length > 0 && <BulkVisitButton pendingIds={dayPendingIds} markVisited={markVisited} confirmLabel="Confirm day visited" doneLabel="Day confirmed" ariaLabel={"Confirm Day " + day.day + " places as visited"} />}</div></header>
               <div className="actual-visit-list">
                 {visits.map((visit) => {
                   const linked = expensesForVisit(actuals.expenses, visit);
@@ -1698,7 +1820,7 @@ function ActualPlaces({ trip, updateVisit }: { trip: Trip; updateVisit: (id: str
   });
   return (
     <section className="actual-places-view">
-      <header className="actual-section-header"><div><p className="eyebrow">Actual places</p><h2>Every stop with evidence</h2></div><span>{visits.length} places</span></header>
+      <header className="actual-section-header"><div><p className="eyebrow">Actual places</p><h2>Every stop with evidence</h2></div><span>{plural(visits.length, "place")}</span></header>
       <div className="actual-toolbar">
         <label className="search-field" aria-label="Search actual places"><Search size={17} aria-hidden="true" /><input aria-label="Search actual places" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search places or regions" /></label>
         <select aria-label="Filter places by status" value={status} onChange={(event) => setStatus(event.target.value as typeof status)}><option value="all">All statuses</option><option value="visited">Visited</option><option value="unconfirmed">Unconfirmed</option><option value="skipped">Skipped</option></select>
@@ -1741,8 +1863,8 @@ function ActualBudgetDashboard({ trip }: { trip: Trip }) {
   return (
     <section className="actual-budget-view">
       <header className="actual-hero actual-budget-hero">
-        <div><p className="eyebrow">Actual spending</p><h2>{cadLabel(actuals.sourceTotalCad)}</h2><p>103 expenses across the full Portugal trip, preserved in their original currencies.</p></div>
-        <div className="actual-original-totals"><span>Original ledger</span><strong>CA\${actuals.originalTotals.CAD.toFixed(2)}</strong><strong>€{actuals.originalTotals.EUR.toFixed(2)}</strong></div>
+        <div><p className="eyebrow">Actual spending</p><h2>{cadLabel(actuals.sourceTotalCad)}</h2><p>{actuals.expenses.length} expenses across the full Portugal trip, preserved in their original currencies.</p></div>
+        <div className="actual-original-totals"><span>Original ledger</span><strong>{`CA$${actuals.originalTotals.CAD.toFixed(2)}`}</strong><strong>€{actuals.originalTotals.EUR.toFixed(2)}</strong></div>
       </header>
       <div className="actual-budget-layout">
         <section className="actual-budget-categories">
@@ -1754,7 +1876,7 @@ function ActualBudgetDashboard({ trip }: { trip: Trip }) {
             <label className="search-field" aria-label="Search actual expenses"><Search size={17} aria-hidden="true" /><input aria-label="Search actual merchants" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search merchants" /></label>
             <select aria-label="Filter actual expenses by city" value={city} onChange={(event) => setCity(event.target.value)}><option value="all">All cities</option>{cities.map((item) => <option value={item} key={item}>{item}</option>)}</select>
           </div>
-          <div className="actual-ledger-heading"><span>{expenses.length} expenses</span><strong>{cadLabel(filteredTotal)}</strong></div>
+          <div className="actual-ledger-heading"><span>{plural(expenses.length, "expense")}</span><strong>{cadLabel(filteredTotal)}</strong></div>
           <div className="actual-ledger" role="table" aria-label="Portugal actual expenses">
             {expenses.map((expense) => <div role="row" key={expense.id}><span role="cell"><strong>{expense.merchant}</strong><small>{formatDate(expense.date)} · {expense.city} · {titleCase(expense.category)}</small></span><span role="cell"><strong>{actualExpenseLabel(expense)}</strong>{expense.currency === "EUR" && <small>{cadLabel(expense.cadEquivalent)}</small>}</span></div>)}
           </div>
@@ -1812,7 +1934,7 @@ function PortugalJournal({ trip, setSaveStatus }: { trip: Trip; setSaveStatus: (
           <p>Lisbon's hills, the Algarve coast, Sintra's palaces, Porto's stone streets, and one long day through the Douro Valley.</p>
           <div className="journal-actions">
             <button className="primary-button" type="button" onClick={() => downloadTextFile("portugal-2026-actual-trip.md", markdown)}><Download size={17} /> Export Markdown</button>
-            <button className="ghost-button" type="button" onClick={async () => { await copyText(markdown); setSaveStatus("Copied Portugal journal Markdown"); }}><Clipboard size={17} /> Copy story</button>
+            <button className="ghost-button" type="button" onClick={async () => { const copied = await copyText(markdown); setSaveStatus(copied ? "Copied Portugal journal Markdown" : "Couldn't copy"); }}><Clipboard size={17} /> Copy story</button>
           </div>
         </div>
       </header>
@@ -1828,7 +1950,7 @@ function PortugalJournal({ trip, setSaveStatus }: { trip: Trip; setSaveStatus: (
           </section>
         );
       })}
-      <section className="journal-spend-section"><div><p className="eyebrow">The practical record</p><h3>What the trip cost</h3><p>The full ledger remains attached to the story, with every entry preserved in its original currency and reconciled to the Wanderlog total.</p></div><strong>{cadLabel(actuals.sourceTotalCad)}<small>CA\${actuals.originalTotals.CAD.toFixed(2)} + €{actuals.originalTotals.EUR.toFixed(2)}</small></strong></section>
+      <section className="journal-spend-section"><div><p className="eyebrow">The practical record</p><h3>What the trip cost</h3><p>The full ledger remains attached to the story, with every entry preserved in its original currency and reconciled to the Wanderlog total.</p></div><strong>{cadLabel(actuals.sourceTotalCad)}<small>{`CA$${actuals.originalTotals.CAD.toFixed(2)}`} + €{actuals.originalTotals.EUR.toFixed(2)}</small></strong></section>
       <details className="journal-ledger-details"><summary>View all {actuals.expenses.length} expenses</summary><div className="actual-ledger">{actuals.expenses.map((expense) => <div key={expense.id}><span><strong>{expense.merchant}</strong><small>{formatDate(expense.date)} · {expense.city}</small></span><span><strong>{actualExpenseLabel(expense)}</strong><small>{titleCase(expense.category)}</small></span></div>)}</div></details>
     </article>
   );
@@ -1840,10 +1962,10 @@ function JournalDay({ trip, day }: { trip: Trip; day: TripJournalDay }) {
   return <div className="journal-day"><span>Day {day.day} · {formatDate(day.date)}</span><h4>{day.title}</h4><p>{day.summary}</p>{visits.length > 0 && <ul>{visits.slice(0, 5).map((visit) => <li key={visit.id}>{visit.title}</li>)}</ul>}</div>;
 }
 
-function makeBudget(trip: Trip, activities: TripActivity[]) {
-  const attractions = sumRanges(activities.filter((activity) => !["Flight", "Hotel", "Transit"].includes(activity.category)).map(activityRange));
+function makeBudget(trip: Trip, activities: TripActivity[], hotels: TripHotel[]) {
+  const attractions = sumRanges(activities.filter((activity) => !["Flight", "Hotel", "Transit", "Food", "Extra", "Note"].includes(activity.category)).map(activityRange));
   const transport = sumRanges(activities.filter((activity) => ["Flight", "Transit"].includes(activity.category)).map(activityRange));
-  const lodging = sumRanges(trip.hotels.map((hotel) => ({ low: hotel.estimatedCost, mid: hotel.estimatedCost, high: hotel.estimatedCost })));
+  const lodging = sumRanges(hotels.map((hotel) => ({ low: hotel.estimatedCost, mid: hotel.estimatedCost, high: hotel.estimatedCost })));
   const food = sumRanges(activities.filter((activity) => activity.category === "Food").map(activityRange));
   const misc = sumRanges(activities.filter((activity) => ["Extra", "Note", "Attachment"].includes(activity.category)).map(activityRange));
   const total = sumRanges([attractions, transport, lodging, food, misc]);
@@ -1906,12 +2028,12 @@ function TripSwitcher({
   activeTripId,
   activeView,
   setActiveTripId,
-  openDiscovery,
+  hrefFor,
 }: {
   activeTripId: TripId;
   activeView: AppView;
   setActiveTripId: (id: TripId) => void;
-  openDiscovery: () => void;
+  hrefFor: (id: TripId) => string;
 }) {
   const labels: Record<TripId, string> = {
     "japan-2026": "Japan",
@@ -1923,7 +2045,7 @@ function TripSwitcher({
       {tripOrder.map((tripId) => (
         <Link
           key={tripId}
-          to={tripId === "japan-2026" ? "/" : `/trips/${tripId}`}
+          to={hrefFor(tripId)}
           className={activeTripId === tripId && activeView !== "discovery" ? "active" : ""}
           aria-current={activeTripId === tripId && activeView !== "discovery" ? "page" : undefined}
           onClick={() => setActiveTripId(tripId)}
@@ -1931,7 +2053,7 @@ function TripSwitcher({
           {labels[tripId]}
         </Link>
       ))}
-      <Link to="/explore" className={activeView === "discovery" ? "active discovery-global-button" : "discovery-global-button"} aria-current={activeView === "discovery" ? "page" : undefined} onClick={openDiscovery}>
+      <Link to="/explore" className={activeView === "discovery" ? "active discovery-global-button" : "discovery-global-button"} aria-current={activeView === "discovery" ? "page" : undefined}>
         Discovery
       </Link>
     </div>
@@ -1962,11 +2084,12 @@ function DayRail({
       <button
         type="button"
         className={selectedDay === "All" ? "day-chip active" : "day-chip"}
+        aria-pressed={selectedDay === "All"}
         onClick={() => setSelectedDay("All")}
       >
         <CalendarDays size={17} aria-hidden="true" />
         <span>All days</span>
-        <small>{activities.length} stops</small>
+        <small>{plural(activities.length, "stop")}</small>
       </button>
       {days.map((day) => {
         const dayActivities = activities.filter((activity) => activity.day === day);
@@ -1978,13 +2101,14 @@ function DayRail({
             key={day}
             type="button"
             className={selectedDay === day ? "day-chip active" : "day-chip"}
+            aria-pressed={selectedDay === day}
             ref={selectedDay === day ? scrollActiveIntoView : undefined}
             onClick={() => (jumpMode && onJumpToDay ? onJumpToDay(day) : setSelectedDay(day))}
           >
             <span>Day {day}</span>
             <small>{first?.date ? formatDate(first.date) : first?.city || trip.country}</small>
-            <em>{trip.id === "peru-2026" ? `${dayActivities.length} stops` : `${dayActivities.length} stops · ${formatMoney(total, trip.currency, exchangeRate)}`}</em>
-            <i className={`pacing-dot ${pacing.tone}`} aria-label={pacing.label} />
+            <em>{trip.id === "peru-2026" ? plural(dayActivities.length, "stop") : `${plural(dayActivities.length, "stop")} · ${formatMoney(total, trip.currency, exchangeRate)}`}</em>
+            <i className={`pacing-dot ${pacing.tone}`} role="img" aria-label={pacing.label} />
           </button>
         );
       })}
@@ -2011,8 +2135,8 @@ function BranchToggle({ branch, setBranch, cadToJpy }: { branch: TripBranch; set
         <span>Rough budget remains shown in JPY and CAD at {cadToJpy} JPY per CAD.</span>
       </div>
       <div className="button-row">
-        <button type="button" className={branch === "hokkaido" ? "active" : ""} onClick={() => setBranch("hokkaido")}>Hokkaido</button>
-        <button type="button" className={branch === "kyushu" ? "active" : ""} onClick={() => setBranch("kyushu")}>Kyushu</button>
+        <button type="button" aria-pressed={branch === "hokkaido"} className={branch === "hokkaido" ? "active" : ""} onClick={() => setBranch("hokkaido")}>Hokkaido</button>
+        <button type="button" aria-pressed={branch === "kyushu"} className={branch === "kyushu" ? "active" : ""} onClick={() => setBranch("kyushu")}>Kyushu</button>
       </div>
     </div>
   );
@@ -2058,15 +2182,15 @@ function FilterBar(props: {
         </button>
         {!isBookedTrip && (
           <>
-            <button className="primary-button" type="button" onClick={props.addActivity}><Plus size={17} aria-hidden="true" /> Add</button>
-            <button className="ghost-button" type="button" onClick={props.addRestDay}><CalendarDays size={17} aria-hidden="true" /> Rest day</button>
+            <button className="primary-button" type="button" onClick={() => props.addActivity()}><Plus size={17} aria-hidden="true" /> Add</button>
+            <button className="ghost-button" type="button" onClick={() => props.addRestDay()}><CalendarDays size={17} aria-hidden="true" /> Rest day</button>
           </>
         )}
       </div>
       <div className={`filter-extra ${filtersOpen ? "open" : ""}`}>
         <div className="chip-row" aria-label="Category filters">
           {(["All", ...categoryOptions] as Array<TripCategory | "All">).map((category) => (
-            <button key={category} className={props.selectedCategory === category ? "chip active" : "chip"} type="button" onClick={() => props.setSelectedCategory(category)}>
+            <button key={category} className={props.selectedCategory === category ? "chip active" : "chip"} type="button" aria-pressed={props.selectedCategory === category} onClick={() => props.setSelectedCategory(category)}>
               {category}
             </button>
           ))}
@@ -2407,7 +2531,7 @@ interface TripCalendarEvent {
 function addIsoDays(date: string, amount: number) {
   const next = new Date(`${date}T12:00:00`);
   next.setDate(next.getDate() + amount);
-  return next.toISOString().slice(0, 10);
+  return toIsoDate(next);
 }
 
 function enumerateDates(startDate?: string, endDate?: string) {
@@ -2545,7 +2669,7 @@ function calendarMonthCells(monthDate: string) {
     const date = new Date(start);
     date.setDate(start.getDate() + index);
     cells.push({
-      date: date.toISOString().slice(0, 10),
+      date: toIsoDate(date),
       inMonth: date.getMonth() === month,
     });
   }
@@ -2559,7 +2683,7 @@ function icsDate(date: string, time?: string) {
 }
 
 function escapeIcs(text = "") {
-  return text.replace(/\\/g, "\\\\").replace(/\n/g, "\\n").replace(/,/g, "\\,").replace(/;/g, "\\;");
+  return text.replace(/\r/g, "").replace(/\\/g, "\\\\").replace(/\n/g, "\\n").replace(/,/g, "\\,").replace(/;/g, "\\;");
 }
 
 function downloadTripIcs(trip: Trip, events: TripCalendarEvent[]) {
@@ -2567,18 +2691,21 @@ function downloadTripIcs(trip: Trip, events: TripCalendarEvent[]) {
   const lines = [
     "BEGIN:VCALENDAR",
     "VERSION:2.0",
-    "PRODID:-//Itinerary Mate//Peru Trip//EN",
+    `PRODID:-//Itinerary Mate//${trip.title}//EN`,
     "CALSCALE:GREGORIAN",
     "METHOD:PUBLISH",
   ];
-  events.forEach((event) => {
+  const flightTimes = new Set(events.filter((event) => event.source === "flight").map((event) => `${event.date} ${event.startTime}`));
+  events.filter((event) => !(event.kind === "flight" && event.source === "activity" && flightTimes.has(`${event.date} ${event.startTime}`))).forEach((event) => {
     const description = [event.duration, event.route, event.notes].filter(Boolean).join(" | ");
     lines.push("BEGIN:VEVENT");
     lines.push(`UID:${escapeIcs(event.id)}@itinerary-mate`);
     lines.push(`DTSTAMP:${stamp}`);
     if (event.startTime) {
       lines.push(`DTSTART:${icsDate(event.date, event.startTime)}`);
-      lines.push(`DTEND:${icsDate(event.date, event.endTime || event.startTime)}`);
+      const end = event.endTime || event.startTime;
+      // An overnight arrival lands the next day.
+      lines.push(`DTEND:${icsDate(end < event.startTime ? addIsoDays(event.date, 1) : event.date, end)}`);
     } else {
       lines.push(`DTSTART;VALUE=DATE:${icsDate(event.date)}`);
       lines.push(`DTEND;VALUE=DATE:${icsDate(addIsoDays(event.date, 1))}`);
@@ -2649,10 +2776,10 @@ function TripCalendar({ trip, activities, exchangeRate, openItineraryDay }: { tr
         {tripDates.map((date, index) => {
           const dayEvents = eventsByDate[date] || [];
           return (
-            <button key={date} type="button" className={selectedDate === date ? "trip-date active" : "trip-date"} onClick={() => setSelectedDate(date)}>
+            <button key={date} type="button" className={selectedDate === date ? "trip-date active" : "trip-date"} aria-pressed={selectedDate === date} onClick={() => setSelectedDate(date)}>
               <span>Day {index + 1}</span>
               <strong>{formatCalendarDate(date)}</strong>
-              <small>{dayEvents.length} items</small>
+              <small>{plural(dayEvents.length, "item")}</small>
             </button>
           );
         })}
@@ -2765,17 +2892,10 @@ function TripDestinationMap({ trip, activities }: { trip: Trip; activities: Trip
   return (
     <article className="overview-map-card">
       <div className="easy-overview-map-toolbar" aria-label={`${trip.country} map controls`}>
-        <label className="easy-map-search">
-          <Search size={15} aria-hidden="true" />
-          <span>Search places...</span>
-        </label>
-        <select aria-label="Map day filter" value="all" onChange={() => undefined}>
-          <option value="all">All Days</option>
-        </select>
-        <a href={googleMapUrl(destinationStops[0])} target="_blank" rel="noreferrer" title="Open first stop in maps">
+        <a href={googleMapUrl(destinationStops[0])} target="_blank" rel="noreferrer" title="Open first stop in maps" aria-label="Open first stop in maps">
           <MapPin size={15} aria-hidden="true" />
         </a>
-        <button type="button" title="Fit all markers" onClick={() => setFitNonce((value) => value + 1)}>
+        <button type="button" title="Fit all markers" aria-label="Fit all markers" onClick={() => setFitNonce((value) => value + 1)}>
           <MapIcon size={15} aria-hidden="true" />
         </button>
       </div>
@@ -2791,9 +2911,9 @@ function TripDestinationMap({ trip, activities }: { trip: Trip; activities: Trip
           <p className="eyebrow">{trip.country} map</p>
           <h2>Destinations in {trip.country}</h2>
         </div>
-        <span>{destinationStops.length} pins</span>
+        <span>{plural(destinationStops.length, "pin")}</span>
       </div>
-      <p className="easy-map-attribution">Leaflet | OSM | CARTO</p>
+      <p className="easy-map-attribution">Leaflet | &copy; OpenStreetMap contributors</p>
     </article>
   );
 }
@@ -2842,9 +2962,8 @@ function LeafletActivityMap({
         scrollWheelZoom: true,
         worldCopyJump: true,
       });
-      L.tileLayer("https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}@2x.png", {
-        attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OSM</a> &copy; <a href="https://carto.com/">CARTO</a>',
-        subdomains: "abcd",
+      L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
+        attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
         maxZoom: 19,
       }).addTo(createdMap);
       markerLayerRef.current = L.layerGroup().addTo(createdMap);
@@ -2995,11 +3114,14 @@ function TripImageSlideshow({ trip, activities }: { trip: Trip; activities: Trip
 
   const visibleSlides = useMemo(() => slides.filter((slide) => !brokenSlides.has(slide.id)), [brokenSlides, slides]);
 
+  const [userPaused, setUserPaused] = useState(() => window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+  const [hovered, setHovered] = useState(false);
+
   useEffect(() => {
-    if (visibleSlides.length <= 1) return;
+    if (visibleSlides.length <= 1 || userPaused || hovered) return;
     const timer = window.setInterval(() => setSlideIndex((index) => (index + 1) % visibleSlides.length), 4200);
     return () => window.clearInterval(timer);
-  }, [visibleSlides.length]);
+  }, [hovered, userPaused, visibleSlides.length]);
 
   useEffect(() => {
     setSlideIndex(0);
@@ -3012,7 +3134,7 @@ function TripImageSlideshow({ trip, activities }: { trip: Trip; activities: Trip
 
   const active = visibleSlides[slideIndex % visibleSlides.length];
   return (
-    <article className="overview-slideshow-card">
+    <article className="overview-slideshow-card" onMouseEnter={() => setHovered(true)} onMouseLeave={() => setHovered(false)} onFocus={() => setHovered(true)} onBlur={() => setHovered(false)}>
       <img
         src={active.imageUrl}
         alt={active.imageAlt || active.title}
@@ -3025,9 +3147,10 @@ function TripImageSlideshow({ trip, activities }: { trip: Trip; activities: Trip
         <h2>{active.title}</h2>
         <span>{active.city}</span>
       </div>
-      <div className="slideshow-dots" aria-label="Slideshow position">
+      <div className="slideshow-dots" role="group" aria-label="Slideshow position">
+        <button type="button" className="slideshow-pause" onClick={() => setUserPaused((paused) => !paused)}>{userPaused ? "Play" : "Pause"}</button>
         {visibleSlides.map((slide, index) => (
-          <button key={slide.id} type="button" className={index === slideIndex ? "active" : ""} onClick={() => setSlideIndex(index)} aria-label={`Show ${slide.title}`} />
+          <button key={slide.id} type="button" className={index === slideIndex ? "active" : ""} onClick={() => setSlideIndex(index)} aria-label={`Show ${slide.title}`} aria-pressed={index === slideIndex} />
         ))}
       </div>
     </article>
@@ -3040,35 +3163,35 @@ const tripHeroSlides: Partial<Record<TripId, Array<{ id: string; title: string; 
       id: "portugal-hero-belem",
       title: "Belém Tower",
       city: "Lisbon",
-      imageUrl: "https://upload.wikimedia.org/wikipedia/commons/9/9e/Lisbon_Torre_de_Bel%C3%A9m_BW_2018-10-03_16-33-21.jpg",
+      imageUrl: "https://upload.wikimedia.org/wikipedia/commons/thumb/9/9e/Lisbon_Torre_de_Bel%C3%A9m_BW_2018-10-03_16-33-21.jpg/1280px-Lisbon_Torre_de_Bel%C3%A9m_BW_2018-10-03_16-33-21.jpg",
       imageAlt: "Belém Tower in Lisbon.",
     },
     {
       id: "portugal-hero-piedade",
       title: "Ponta da Piedade",
       city: "Lagos",
-      imageUrl: "https://upload.wikimedia.org/wikipedia/commons/1/1d/Ponta_da_Piedade%2C_Lagos_%2820518421738%29.jpg",
+      imageUrl: "https://upload.wikimedia.org/wikipedia/commons/thumb/1/1d/Ponta_da_Piedade%2C_Lagos_%2820518421738%29.jpg/1280px-Ponta_da_Piedade%2C_Lagos_%2820518421738%29.jpg",
       imageAlt: "Ponta da Piedade cliffs in Lagos.",
     },
     {
       id: "portugal-hero-pena",
       title: "Pena Palace",
       city: "Sintra",
-      imageUrl: "https://upload.wikimedia.org/wikipedia/commons/4/43/Palacio_Nacional_da_Pena%2C_Sintra%2C_Portugal%2C_2019-05-25%2C_DD_131.jpg",
+      imageUrl: "https://upload.wikimedia.org/wikipedia/commons/thumb/4/43/Palacio_Nacional_da_Pena%2C_Sintra%2C_Portugal%2C_2019-05-25%2C_DD_131.jpg/1280px-Palacio_Nacional_da_Pena%2C_Sintra%2C_Portugal%2C_2019-05-25%2C_DD_131.jpg",
       imageAlt: "Pena Palace in Sintra.",
     },
     {
       id: "portugal-hero-ribeira",
       title: "Ribeira",
       city: "Porto",
-      imageUrl: "https://upload.wikimedia.org/wikipedia/commons/b/bb/Cais_da_Ribeira%2C_Oporto%2C_Portugal%2C_2012-05-09%2C_DD_05.JPG",
+      imageUrl: "https://upload.wikimedia.org/wikipedia/commons/thumb/b/bb/Cais_da_Ribeira%2C_Oporto%2C_Portugal%2C_2012-05-09%2C_DD_05.JPG/1280px-Cais_da_Ribeira%2C_Oporto%2C_Portugal%2C_2012-05-09%2C_DD_05.JPG",
       imageAlt: "Ribeira waterfront in Porto.",
     },
     {
       id: "portugal-hero-douro",
       title: "Douro Valley",
       city: "Douro Valley",
-      imageUrl: "https://upload.wikimedia.org/wikipedia/commons/0/04/Douro_Valley%2C_Portugal_%2853973809897%29.jpg",
+      imageUrl: "https://upload.wikimedia.org/wikipedia/commons/thumb/0/04/Douro_Valley%2C_Portugal_%2853973809897%29.jpg/1280px-Douro_Valley%2C_Portugal_%2853973809897%29.jpg",
       imageAlt: "Vineyards in the Douro Valley.",
     },
   ],
@@ -3167,9 +3290,9 @@ function OverviewChecklist({
         </label>
         <button className="primary-button" type="submit"><Plus size={16} aria-hidden="true" /> Add</button>
       </form>
-      <div className="checklist-tabs" role="tablist" aria-label={`${trip.title} checklist views`}>
-        <button type="button" className={tab === "active" ? "active" : ""} onClick={() => setTab("active")}>Active <span>{activeItems.length}</span></button>
-        <button type="button" className={tab === "archive" ? "active" : ""} onClick={() => setTab("archive")}>Archive <span>{archivedItems.length}</span></button>
+      <div className="checklist-tabs" role="group" aria-label={`${trip.title} checklist views`}>
+        <button type="button" aria-pressed={tab === "active"} className={tab === "active" ? "active" : ""} onClick={() => setTab("active")}>Active <span>{activeItems.length}</span></button>
+        <button type="button" aria-pressed={tab === "archive"} className={tab === "archive" ? "active" : ""} onClick={() => setTab("archive")}>Archive <span>{archivedItems.length}</span></button>
       </div>
       {visibleItems.length ? (
         <div className="checklist-grid">
@@ -3383,7 +3506,7 @@ function JapanExploreBoard({
         <div className="japan-explore-stats" aria-label="Japan Explore summary">
           <strong>{filteredPlaces.length}</strong>
           <span>visible ideas</span>
-          <small>{photoCount} with photos, others use compact safe visuals</small>
+          <small>{photoCount} with photos</small>
         </div>
       </div>
 
@@ -3394,14 +3517,14 @@ function JapanExploreBoard({
         </label>
         <div className="chip-scroll" aria-label="Explore type filters">
           {kinds.map((option) => (
-            <button key={option} type="button" className={kind === option ? "chip active" : "chip"} onClick={() => setKind(option)}>
+            <button key={option} type="button" className={kind === option ? "chip active" : "chip"} aria-pressed={kind === option} onClick={() => setKind(option)}>
               {option}
             </button>
           ))}
         </div>
         <div className="chip-scroll" aria-label="Explore city filters">
           {cities.map((option) => (
-            <button key={option} type="button" className={city === option ? "chip active" : "chip"} onClick={() => setCity(option)}>
+            <button key={option} type="button" className={city === option ? "chip active" : "chip"} aria-pressed={city === option} onClick={() => setCity(option)}>
               {option}
             </button>
           ))}
@@ -3617,21 +3740,21 @@ function DiscoveryBoard({
         </label>
         <div className="chip-scroll" aria-label="Travel window filters">
           {windows.map((option) => (
-            <button key={option} type="button" className={windowFilter === option ? "chip active" : "chip"} onClick={() => setWindowFilter(option)}>
+            <button key={option} type="button" className={windowFilter === option ? "chip active" : "chip"} aria-pressed={windowFilter === option} onClick={() => setWindowFilter(option)}>
               {option}
             </button>
           ))}
         </div>
         <div className="chip-scroll" aria-label="Discovery type filters">
           {kinds.map((option) => (
-            <button key={option} type="button" className={kindFilter === option ? "chip active" : "chip"} onClick={() => setKindFilter(option)}>
+            <button key={option} type="button" className={kindFilter === option ? "chip active" : "chip"} aria-pressed={kindFilter === option} onClick={() => setKindFilter(option)}>
               {option}
             </button>
           ))}
         </div>
         <div className="chip-scroll" aria-label="Country filters">
           {countries.map((option) => (
-            <button key={option} type="button" className={countryFilter === option ? "chip active" : "chip"} onClick={() => setCountryFilter(option)}>
+            <button key={option} type="button" className={countryFilter === option ? "chip active" : "chip"} aria-pressed={countryFilter === option} onClick={() => setCountryFilter(option)}>
               {option}
             </button>
           ))}
@@ -3807,7 +3930,7 @@ function ActivityCard({
         ) : (
           <div className="missing-visual-content">
             <span>{visualKicker(activity)}</span>
-            <strong>Photo missing</strong>
+            <strong>No photo yet</strong>
             <small>Add a real image URL when this stop needs a visual.</small>
           </div>
         )}
@@ -3823,7 +3946,7 @@ function ActivityCard({
             <h3>{activity.title}</h3>
           </div>
           <div className="card-icon-actions">
-            <button className="icon-button bookmark-button" type="button" onClick={() => updateActivity(activity.id, { isBooked: !activity.isBooked })} title={activity.isBooked ? "Remove booked marker" : "Mark as saved/booked"} aria-label={activity.isBooked ? "Remove booked marker" : "Mark as saved or booked"}>
+            <button className="icon-button bookmark-button" type="button" onClick={() => updateActivity(activity.id, { isBooked: !activity.isBooked })} title={activity.isBooked ? "Remove booked marker" : "Mark as booked"} aria-label={activity.isBooked ? "Remove booked marker" : "Mark as booked"} aria-pressed={activity.isBooked}>
               <Bookmark size={16} aria-hidden="true" />
             </button>
             <button className="icon-button" type="button" onClick={() => setExpandedId(expanded ? null : activity.id)} aria-expanded={expanded} title="Expand and edit" aria-label={expanded ? `Collapse ${activity.title}` : `Expand and edit ${activity.title}`}>
@@ -3854,12 +3977,12 @@ function ActivityCard({
             <div className="edit-grid">
               <label className="field"><span>Title</span><input value={activity.title} onChange={(event) => updateActivity(activity.id, { title: event.target.value })} /></label>
               <label className="field"><span>City</span><input value={activity.city} onChange={(event) => updateActivity(activity.id, { city: event.target.value })} /></label>
-              <label className="field"><span>Day</span><input type="number" min="1" value={activity.day} onChange={(event) => updateActivity(activity.id, { day: Math.max(1, Number(event.target.value)) })} /></label>
+              <label className="field"><span>Day</span><DraftInput type="number" min="1" max={tripLength(trip)} value={activity.day} onCommit={(draft) => { if (draft.trim()) updateActivity(activity.id, { day: clamp(Math.round(Number(draft)) || activity.day, 1, tripLength(trip)) }); }} /></label>
               <label className="field"><span>Category</span><select value={activity.category} onChange={(event) => updateActivity(activity.id, { category: event.target.value as TripCategory })}>{categoryOptions.map((category) => <option key={category}>{category}</option>)}</select></label>
-              <label className="field"><span>Cost ({activity.localCurrencyCode || activity.currency})</span><input type="number" min="0" value={activity.costLocal ?? activity.estimatedCost} onChange={(event) => updateActivity(activity.id, { estimatedCost: Number(event.target.value) })} /></label>
+              <label className="field"><span>Cost ({activity.localCurrencyCode || activity.currency})</span><DraftInput type="number" min="0" step="0.01" value={activity.costLocal ?? activity.estimatedCost} onCommit={(draft) => { if (draft.trim() && Number(draft) >= 0) updateActivity(activity.id, { estimatedCost: Number(draft) }); }} /></label>
               <label className="field"><span>Duration</span><input value={activity.duration} onChange={(event) => updateActivity(activity.id, { duration: event.target.value })} /></label>
               <label className="field"><span>Travel time</span><input value={activity.travelTimeFromPrevious || ""} onChange={(event) => updateActivity(activity.id, { travelTimeFromPrevious: event.target.value })} /></label>
-              <label className="field"><span>Use image URL</span><input value={activity.imageUrl} onChange={(event) => updateActivity(activity.id, { imageUrl: event.target.value })} placeholder="https://..." /><small>Use a real destination image. Leave blank to keep the compact missing-photo state.</small></label>
+              <label className="field"><span>Use image URL</span><DraftInput value={isImageUrl(activity.imageUrl) ? activity.imageUrl : ""} onCommit={(draft) => { setBrokenImageIds((current) => { const next = new Set(current); next.delete(activity.id); return next; }); updateActivity(activity.id, { imageUrl: draft.trim() }); }} placeholder="https://..." /><small>Use a real destination image. Leave blank to keep the compact missing-photo state.</small></label>
             </div>
             <label className="field"><span>Notes</span><textarea value={activity.notes} onChange={(event) => updateActivity(activity.id, { notes: event.target.value })} placeholder="No notes yet" /></label>
             <div className="expanded-actions">
@@ -3909,6 +4032,11 @@ interface ActivityListProps {
   exchangeRate: number;
 }
 
+function tripLength(trip: Trip) {
+  const planned = trip.startDate && trip.endDate ? Math.round((Date.parse(trip.endDate) - Date.parse(trip.startDate)) / 86_400_000) + 1 : 1;
+  return Math.max(planned, ...trip.activities.map((activity) => activity.day), 1);
+}
+
 function pinKind(activity: TripActivity) {
   if (activity.type === "hotel" || activity.category === "Hotel") return "hotel";
   if (activity.type === "food" || activity.category === "Food") return "food";
@@ -3949,73 +4077,6 @@ function mapViewportBounds(trip: Trip, stops: TripActivity[], overviewMode = fal
   return bounds;
 }
 
-function makeTileMap(trip: Trip, stops: TripActivity[], overviewMode = false) {
-  const bounds = mapViewportBounds(trip, stops, overviewMode);
-  const zoom = getMapZoom(bounds);
-  const centerLat = (bounds.minLat + bounds.maxLat) / 2;
-  const centerLng = (bounds.minLng + bounds.maxLng) / 2;
-  const centerTileX = longitudeToTileX(centerLng, zoom);
-  const centerTileY = latitudeToTileY(centerLat, zoom);
-  const tileColumns = overviewMode ? 6 : 5;
-  const tileRows = overviewMode ? 5 : 4;
-  const startTileX = Math.floor(centerTileX - tileColumns / 2);
-  const startTileY = Math.floor(centerTileY - tileRows / 2);
-  const maxTile = 2 ** zoom;
-  const mapTiles = Array.from({ length: tileColumns * tileRows }, (_, index) => {
-    const col = index % tileColumns;
-    const row = Math.floor(index / tileColumns);
-    const tileX = startTileX + col;
-    const tileY = clamp(startTileY + row, 0, maxTile - 1);
-    const wrappedX = ((tileX % maxTile) + maxTile) % maxTile;
-    return {
-      key: `${zoom}-${tileX}-${tileY}`,
-      url: `https://a.basemaps.cartocdn.com/rastertiles/voyager/${zoom}/${wrappedX}/${tileY}@2x.png`,
-      left: `${(col / tileColumns) * 100}%`,
-      top: `${(row / tileRows) * 100}%`,
-      width: `${100 / tileColumns}%`,
-      height: `${100 / tileRows}%`,
-    };
-  });
-  const pins = stops.map((activity, index) => {
-    const projectedX = longitudeToTileX(activity.longitude!, zoom);
-    const projectedY = latitudeToTileY(activity.latitude!, zoom);
-    return {
-      activity,
-      index,
-      x: Math.max(7, Math.min(93, ((projectedX - startTileX) / tileColumns) * 100)),
-      y: Math.max(7, Math.min(91, ((projectedY - startTileY) / tileRows) * 100)),
-      kind: pinKind(activity),
-    };
-  });
-  return { mapTiles, pins };
-}
-
-function MapTileCanvas({ trip, stops, overviewMode = false, className = "" }: { trip: Trip; stops: TripActivity[]; overviewMode?: boolean; className?: string }) {
-  const { mapTiles, pins } = makeTileMap(trip, stops, overviewMode);
-  return (
-    <div className={`map-canvas ${className}`.trim()}>
-      <div className="map-tiles" aria-hidden="true">
-        {mapTiles.map((tile) => (
-          <img key={tile.key} src={tile.url} alt="" loading="lazy" style={{ left: tile.left, top: tile.top, width: tile.width, height: tile.height }} />
-        ))}
-      </div>
-      {pins.map((pin) => (
-        <a
-          key={pin.activity.id}
-          className={`map-pin pin-${pin.kind}`}
-          style={{ left: `${pin.x}%`, top: `${pin.y}%` }}
-          title={pin.activity.title}
-          href={googleMapUrl(pin.activity)}
-          target="_blank"
-          rel="noreferrer"
-        >
-          {pin.index + 1}
-        </a>
-      ))}
-    </div>
-  );
-}
-
 function isLongDistanceTransitDay(trip: Trip, activities: TripActivity[], selectedDay: number | "All") {
   if (!bookedTripIds.has(trip.id)) return false;
   const countries = new Set(activities.map((activity) => activity.country).filter(Boolean));
@@ -4037,7 +4098,7 @@ function TripMapPanel({
   trip: Trip;
   activities: TripActivity[];
   selectedDay: number | "All";
-  onAddPlace: (place: OpenPlaceSearchResult, day: number) => void;
+  onAddPlace?: (place: OpenPlaceSearchResult, day: number) => void;
 }) {
   const [mapSearchQuery, setMapSearchQuery] = useState("");
   const [mapSearchResults, setMapSearchResults] = useState<OpenPlaceSearchResult[]>([]);
@@ -4071,6 +4132,11 @@ function TripMapPanel({
     }
     setMapSearchStatus("Searching open map data...");
     const results = await searchOpenPlaces(query, searchBias);
+    if (!results) {
+      setMapSearchResults([]);
+      setMapSearchStatus("Search is unavailable. Check your connection and try again.");
+      return;
+    }
     setMapSearchResults(results);
     setMapSearchStatus(results.length ? `${results.length} open map results` : "No places found. Try adding a city or country.");
   }
@@ -4097,7 +4163,7 @@ function TripMapPanel({
             placeholder={`Search places near ${trip.country}`}
           />
         </label>
-        <button type="submit">Search</button>
+        <button type="submit" disabled={mapSearchStatus.startsWith("Searching")}>Search</button>
       </form>
       {(mapSearchStatus || mapSearchResults.length > 0) && (
         <div className="map-search-results" aria-live="polite">
@@ -4108,7 +4174,7 @@ function TripMapPanel({
                 <strong>{result.name}</strong>
                 <span>{[result.city, result.country].filter(Boolean).join(", ") || result.address}</span>
               </div>
-              <button type="button" onClick={() => onAddPlace(result, targetDay)}>
+              <button type="button" disabled={!onAddPlace} onClick={() => onAddPlace?.(result, targetDay)}>
                 Add to Day {targetDay}
               </button>
             </article>
@@ -4147,7 +4213,7 @@ function TripMapPanel({
   );
 }
 
-function TripDayMapStack({ trip, activities }: { trip: Trip; activities: TripActivity[] }) {
+function TripDayMapStack({ trip, activities, onAddPlace }: { trip: Trip; activities: TripActivity[]; onAddPlace?: (place: OpenPlaceSearchResult, day: number) => void }) {
   const dayGroups = activities.reduce<Record<number, TripActivity[]>>((acc, activity) => {
     if (
       activity.country !== trip.country ||
@@ -4175,7 +4241,7 @@ function TripDayMapStack({ trip, activities }: { trip: Trip; activities: TripAct
     .sort((a, b) => a.day - b.day);
 
   if (!mappedDays.length) {
-    return <TripMapPanel trip={trip} activities={activities} selectedDay="All" onAddPlace={(_place, _day) => undefined} />;
+    return <TripMapPanel trip={trip} activities={activities} selectedDay="All" onAddPlace={onAddPlace} />;
   }
 
   return (
@@ -4195,7 +4261,7 @@ function TripDayMapStack({ trip, activities }: { trip: Trip; activities: TripAct
                 <p className="eyebrow">Day {day}</p>
                 <h3>{stops[0]?.city || trip.country}</h3>
               </div>
-              <span>{stops.length} pins</span>
+              <span>{plural(stops.length, "pin")}</span>
             </div>
             <LazyLeafletActivityMap
               trip={trip}
@@ -4228,7 +4294,7 @@ function TransitRoutePanel({ trip, stops, selectedDay, dayLabel }: { trip: Trip;
           <p className="eyebrow">Transit day</p>
           <h2>{dayLabel}</h2>
         </div>
-        <span>{stops.length} stops</span>
+        <span>{plural(stops.length, "stop")}</span>
       </div>
       {routeSummary && <p className="transit-summary">{routeSummary}</p>}
       <div className="transit-route-list">
@@ -4260,7 +4326,7 @@ function PlaceBrowser(props: ActivityListProps) {
       <div className="section-heading">
         <div>
           <p className="eyebrow">Explore by day</p>
-          <h2>{props.activities.length} visible places</h2>
+          <h2>{plural(props.activities.length, "visible place")}</h2>
         </div>
         <MapIcon size={22} aria-hidden="true" />
       </div>
@@ -4273,7 +4339,7 @@ function PlaceBrowser(props: ActivityListProps) {
                   <p className="eyebrow">Day {day}</p>
                   <h3>{grouped[day][0]?.city || props.trip.country}</h3>
                 </div>
-                <span>{grouped[day].length} places</span>
+                <span>{plural(grouped[day].length, "place")}</span>
               </div>
               <div className="activity-grid browser-grid preview-grid">
                 {grouped[day].map((activity) => <PlacePreviewCard key={activity.id} activity={activity} {...props} />)}
@@ -4355,9 +4421,8 @@ function BudgetDashboard({
   exchangeRate: number;
 }) {
   const categoryRows = Object.entries(budget.categories);
-  const dayRows = activities.reduce<Record<string, BudgetRange>>((acc, activity) => {
-    const key = `Day ${activity.day}`;
-    acc[key] = sumRanges([acc[key] || { low: 0, mid: 0, high: 0 }, activityRange(activity)]);
+  const dayRows = activities.reduce<Record<number, BudgetRange>>((acc, activity) => {
+    acc[activity.day] = sumRanges([acc[activity.day] || { low: 0, mid: 0, high: 0 }, activityRange(activity)]);
     return acc;
   }, {});
   const [budgetQuery, setBudgetQuery] = useState("");
@@ -4366,6 +4431,7 @@ function BudgetDashboard({
   const [expenseCad, setExpenseCad] = useState("");
   const [expenseDay, setExpenseDay] = useState(activities[0]?.day || 1);
   const [expenseKind, setExpenseKind] = useState<"activity" | "food" | "transport" | "misc">("activity");
+  const [showAllCosts, setShowAllCosts] = useState(false);
   const normalizedQuery = budgetQuery.trim().toLowerCase();
   const days = Array.from(new Set(activities.map((activity) => activity.day))).sort((a, b) => a - b);
   function submitExpense(event: FormEvent) {
@@ -4373,7 +4439,7 @@ function BudgetDashboard({
     const amountCad = Number(expenseCad);
     const cleanTitle = expenseTitle.trim();
     if (!cleanTitle || !Number.isFinite(amountCad) || amountCad < 0) return;
-    const localCost = Math.round(amountCad * exchangeRate);
+    const localCost = Math.round(amountCad * exchangeRate * 100) / 100;
     const category: TripCategory = expenseKind === "food" ? "Food" : expenseKind === "transport" ? "Transit" : expenseKind === "misc" ? "Note" : "Nice To Have";
     addActivity({
       day: expenseDay,
@@ -4440,9 +4506,9 @@ function BudgetDashboard({
         </section>
         <section>
           <h3>By day</h3>
-          {Object.entries(dayRows).slice(0, 12).map(([day, range]) => (
+          {Object.entries(dayRows).map(([day, range]) => (
             <div className="budget-row" key={day}>
-              <span>{day}</span>
+              <span>Day {day}</span>
               <strong>{formatCadOnly(range.mid, exchangeRate)}<small>{getLocalCostSubtext(range.mid, trip.currency)}</small></strong>
             </div>
           ))}
@@ -4455,11 +4521,11 @@ function BudgetDashboard({
         </div>
         <label className="field">
           <span>Item</span>
-          <input value={expenseTitle} onChange={(event) => setExpenseTitle(event.target.value)} placeholder="Dinner, museum ticket, taxi" />
+          <input required value={expenseTitle} onChange={(event) => setExpenseTitle(event.target.value)} placeholder="Dinner, museum ticket, taxi" />
         </label>
         <label className="field">
           <span>CAD</span>
-          <input type="number" min="0" step="0.01" value={expenseCad} onChange={(event) => setExpenseCad(event.target.value)} placeholder="0.00" />
+          <input required type="number" min="0" step="0.01" value={expenseCad} onChange={(event) => setExpenseCad(event.target.value)} placeholder="0.00" />
         </label>
         <label className="field">
           <span>Day</span>
@@ -4485,7 +4551,7 @@ function BudgetDashboard({
             <Search size={17} aria-hidden="true" />
             <input aria-label="Search costs by place, city, and category" value={budgetQuery} onChange={(event) => setBudgetQuery(event.target.value)} placeholder="Search costs by place, city, category" />
           </label>
-          <select value={budgetView} onChange={(event) => setBudgetView(event.target.value as typeof budgetView)}>
+          <select aria-label="Filter costs" value={budgetView} onChange={(event) => setBudgetView(event.target.value as typeof budgetView)}>
             <option value="all">All editable costs</option>
             <option value="missing">Missing costs</option>
             <option value="flight">Flights</option>
@@ -4501,20 +4567,21 @@ function BudgetDashboard({
           <div className="budget-edit-group" key={group}>
             <div className="places-day-heading">
               <h4>{group}</h4>
-              <span>{groupActivities.length} items{groupActivities.length > 18 ? ", showing first 18" : ""}</span>
+              <span>{`${plural(groupActivities.length, "item")}${groupActivities.length > 18 && !showAllCosts ? ", showing first 18" : ""}`}</span>
             </div>
-            {groupActivities.slice(0, 18).map((activity) => {
+            {groupActivities.slice(0, showAllCosts ? undefined : 18).map((activity) => {
               const localCost = activity.costLocal ?? activity.estimatedCost;
-              const cadCost = Math.round(localCost / exchangeRate);
+              const cadCost = Math.round((localCost / exchangeRate) * 100) / 100;
               return (
               <label className="budget-edit-row" key={activity.id}>
                 <span>{activity.title}<small>{activity.city} · {activity.costCategory || activity.type || "activity"}</small></span>
-                <input
+                <DraftInput
                   type="number"
                   min="0"
+                  step="0.01"
                   aria-label={`${activity.title} CAD estimate`}
                   value={cadCost}
-                  onChange={(event) => updateActivity(activity.id, { estimatedCost: Math.round(Number(event.target.value) * exchangeRate) })}
+                  onCommit={(draft) => { if (draft.trim() && Number(draft) >= 0) updateActivity(activity.id, { estimatedCost: Math.round(Number(draft) * exchangeRate * 100) / 100 }); }}
                 />
                 <small>CAD<br />{getLocalCostSubtext(localCost, activity.localCurrencyCode || activity.currency)}</small>
               </label>
@@ -4522,82 +4589,11 @@ function BudgetDashboard({
             })}
           </div>
         )) : <EmptyState title="No costs match" body="Clear the budget search or switch from missing costs to all costs." />}
-      </section>
-    </section>
-  );
-}
-
-function LogisticsPanel({ trip, updateHotel, routeSuggestions, exchangeRate }: { trip: Trip; updateHotel: (id: string, patch: Partial<TripHotel>) => void; routeSuggestions: RouteSuggestion[]; exchangeRate: number }) {
-  const transferSuggestions = routeSuggestions.filter((suggestion) => suggestion.severity === "warning").slice(0, 5);
-  const transferActivities = trip.activities.filter((activity) => activity.type === "transport" || activity.type === "flight" || activity.category === "Transit" || activity.category === "Flight").slice(0, 8);
-  return (
-    <section className="content-section logistics-stack">
-      <div className="section-heading">
-        <div>
-          <p className="eyebrow">Travel basics</p>
-          <h2>Logistics</h2>
-        </div>
-        <Plane size={22} aria-hidden="true" />
-      </div>
-      <div className="logistics-grid">
-        <section>
-          <h3>Flights</h3>
-          {trip.flights.length ? trip.flights.map((flight) => <FlightCard key={flight.id} flight={flight} exchangeRate={exchangeRate} tripCurrency={trip.currency} />) : <EmptyState title="No flights yet" body="Add manual flight records when booked." />}
-        </section>
-        <section>
-          <h3>Hotels / stays</h3>
-          {trip.hotels.length ? trip.hotels.map((hotel) => (
-            <details className="logistics-card compact-logistics-card" key={hotel.id}>
-              <summary>
-                <div>
-                  <p className="eyebrow">{hotel.city}</p>
-                  <h3>{hotel.name}</h3>
-                  <span>{hotel.checkIn || "Check-in TBD"} to {hotel.checkOut || "Check-out TBD"}</span>
-                </div>
-                <strong>{formatCadOnly(hotel.costLocal ?? hotel.estimatedCost, exchangeRate)}<small>{getLocalCostSubtext(hotel.costLocal ?? hotel.estimatedCost, hotel.localCurrencyCode || hotel.currency)}</small></strong>
-              </summary>
-              <div className="compact-details">
-                <label className="field"><span>Stay</span><input value={hotel.name} onChange={(event) => updateHotel(hotel.id, { name: event.target.value })} /></label>
-                <label className="field">
-                  <span>Cost in CAD</span>
-                  <input
-                    type="number"
-                    value={Math.round((hotel.costLocal ?? hotel.estimatedCost) / exchangeRate)}
-                    onChange={(event) => updateHotel(hotel.id, { estimatedCost: Math.round(Number(event.target.value) * exchangeRate) })}
-                  />
-                </label>
-                {hotel.address && <p>{hotel.address}</p>}
-                <p>{cleanUiText(hotel.notes) || "No hotel notes yet."}</p>
-              </div>
-            </details>
-          )) : <EmptyState title="No hotels yet" body="Lodging cards are ready when you add stays." />}
-        </section>
-      </div>
-      <section>
-        <h3>Transfers</h3>
-        <div className="logistics-grid logistics-grid-compact">
-          {transferActivities.length ? transferActivities.map((activity) => (
-            <article className="logistics-card transfer-card" key={activity.id}>
-              <p className="eyebrow">Day {activity.day} · {activity.city}</p>
-              <h3>{activity.title}</h3>
-              <p>{cleanUiText(routeTimeLabel(activity) || activity.duration) || "Timing not set"}</p>
-            </article>
-          )) : transferSuggestions.length ? transferSuggestions.map((suggestion) => (
-            <article className="logistics-card transfer-card" key={suggestion.id}>
-              <p className="eyebrow">{suggestion.day ? `Day ${suggestion.day}` : suggestion.city || "Route"}</p>
-              <h3>{suggestion.title}</h3>
-              <p>{suggestion.detail}</p>
-            </article>
-          )) : <EmptyState title="No transfers added" body="Flights and city transfers will appear here." />}
-        </div>
-      </section>
-      <section>
-        <h3>Attachments</h3>
-        {trip.attachments.length ? (
-          <div className="attachment-grid">
-            {trip.attachments.map((attachment) => <AttachmentCard key={attachment.id} attachment={attachment} />)}
-          </div>
-        ) : <EmptyState title="No attachments yet" body="Tickets, confirmations, and PDFs can be linked later." />}
+        {Object.values(groupedBudget).some((group) => group.length > 18) && (
+          <button className="ghost-button" type="button" aria-expanded={showAllCosts} onClick={() => setShowAllCosts((show) => !show)}>
+            {showAllCosts ? "Show fewer" : "Show all costs"}
+          </button>
+        )}
       </section>
     </section>
   );
@@ -4636,7 +4632,7 @@ function AttachmentCard({ attachment }: { attachment: TripAttachment }) {
       <div>
         <h3>{displayName}</h3>
         <p>{note}</p>
-        <span>{attachment.isSensitivePlaceholder ? "local-only reference" : "linked reference"}</span>
+        <span>{attachment.isSensitivePlaceholder ? "Kept on this device" : "Linked file"}</span>
       </div>
     </article>
   );
@@ -4684,7 +4680,7 @@ function MapsExport({
             return (
               <button key={category} className="export-row-button" type="button" onClick={() => copyRows(categoryRows)}>
                 <span>{category}</span>
-                <strong>{categoryRows.length} rows</strong>
+                <strong>{plural(categoryRows.length, "row")}</strong>
               </button>
             );
           })}
@@ -4696,7 +4692,7 @@ function MapsExport({
             return (
               <button key={day} className="export-row-button" type="button" onClick={() => copyRows(dayRows)}>
                 <span>Day {day}</span>
-                <strong>{dayRows.length} rows</strong>
+                <strong>{plural(dayRows.length, "row")}</strong>
               </button>
             );
           })}
@@ -4716,187 +4712,6 @@ function MapsExport({
         <EmptyState title="No export rows" body="Adjust filters or switch trips to generate map rows." />
       )}
     </section>
-  );
-}
-
-function AssistantPanel({ trip, activities, routeSuggestions }: { trip: Trip; activities: TripActivity[]; routeSuggestions: RouteSuggestion[] }) {
-  const [activePrompt, setActivePrompt] = useState("make this day lighter");
-  const rainy = activities.filter((activity) => /rain|weather|boat|mountain|outdoor|hike/i.test(`${activity.description} ${activity.notes} ${activity.title}`)).slice(0, 5);
-  const cheaper = activities.filter((activity) => activity.estimatedCost > (trip.currency === "JPY" ? 12000 : 100)).slice(0, 5);
-  const foodCount = activities.filter((activity) => activity.type === "food" || activity.category === "Food").length;
-  const promptCopy: Record<string, string> = {
-    "make this day lighter": "Look at the warning cards below and move one optional or low-priority stop out of any crowded day.",
-    "optimize this route": "Use the route preview and day chips to keep each day anchored around one city or base. The suggestions use the saved itinerary and do not call a live routing service.",
-    "find cheaper alternatives": cheaper.length ? "The high-cost list below is the starting point. Mark one as optional or lower the budget after you compare options." : "No high-cost cards are currently crossing the local rule threshold.",
-    "add more food stops": foodCount ? `${foodCount} food stops are already tagged. Add a custom Food card on light days if meals need more structure.` : "No food cards are tagged yet. Add Food stops to the lighter days first.",
-    "turn this into a map list": "Open Map / Export, then copy rows or download the CSV. It is export-ready for map tools, not a direct sync.",
-    "what should I skip if it rains?": rainy.length ? "Check the rain swaps below and keep outdoor or mountain stops flexible." : "No obvious rain-sensitive cards were found from the current notes.",
-  };
-  return (
-    <section className="content-section assistant-panel">
-      <div className="section-heading">
-        <div>
-          <p className="eyebrow">Local suggestions only</p>
-          <h2>Trip helper</h2>
-        </div>
-        <Bot size={22} aria-hidden="true" />
-      </div>
-      <p>These suggestions use local rules based on the current itinerary. Nothing is sent to an AI service.</p>
-      <div className="prompt-grid">
-        {["make this day lighter", "optimize this route", "find cheaper alternatives", "add more food stops", "turn this into a map list", "what should I skip if it rains?"].map((prompt) => (
-          <button key={prompt} type="button" className={activePrompt === prompt ? "ghost-button active-prompt" : "ghost-button"} onClick={() => setActivePrompt(prompt)}>{prompt}</button>
-        ))}
-      </div>
-      <div className="source-note">
-        <h3>{activePrompt}</h3>
-        <p>{promptCopy[activePrompt]}</p>
-      </div>
-      <div className="assistant-grid">
-        <section>
-          <h3>Make it lighter</h3>
-          <SuggestionList suggestions={routeSuggestions.filter((item) => item.severity === "warning")} />
-        </section>
-        <section>
-          <h3>Rain swaps</h3>
-          {rainy.length ? rainy.map((activity) => <p key={activity.id}><strong>{activity.title}:</strong> keep a nearby indoor or low-weather backup in notes.</p>) : <EmptyState title="No obvious rain-sensitive stops" body="Add weather notes to surface more swaps." />}
-        </section>
-        <section>
-          <h3>Cheaper alternatives</h3>
-          {cheaper.length ? cheaper.map((activity) => <p key={activity.id}><strong>{activity.title}:</strong> mark this optional or compare a lower-cost day plan.</p>) : <EmptyState title="No high-cost flags" body="Budget edits will update this list." />}
-        </section>
-      </div>
-    </section>
-  );
-}
-
-function ImportPanel({ trip, replaceActiveTrip }: { trip: Trip; replaceActiveTrip: (trip: Trip) => void }) {
-  const [wanderlogText, setWanderlogText] = useState("");
-  const [googleDocText, setGoogleDocText] = useState("");
-  const [backupText, setBackupText] = useState("");
-  const [message, setMessage] = useState("Pasted data is preview-only until you explicitly apply a JSON backup.");
-  const isPeru = trip.id === "peru-2026";
-  const isPortugal = trip.id === "portugal-2026";
-
-  function previewPaste() {
-    const wanderlogLines = wanderlogText.split(/\r?\n/).filter((line) => line.trim()).length;
-    const googleLines = googleDocText.split(/\r?\n/).filter((line) => line.trim()).length;
-    setMessage(`Preview only: ${wanderlogLines} Wanderlog lines and ${googleLines} Google Doc note lines detected. Unclear items should stay marked needs confirmation.`);
-  }
-
-  function previewBackup() {
-    try {
-      const parsed = JSON.parse(backupText) as Trip;
-      setMessage(`Backup preview: ${parsed.title || "Untitled trip"} with ${parsed.activities?.length || 0} cards, ${parsed.flights?.length || 0} flights, and ${parsed.hotels?.length || 0} hotels.`);
-    } catch {
-      setMessage("JSON backup could not be parsed yet.");
-    }
-  }
-
-  function applyBackup() {
-    try {
-      const parsed = JSON.parse(backupText) as Trip;
-      if (parsed.id !== trip.id) {
-        setMessage(`This backup is for ${parsed.id || "another trip"}, not ${trip.id}.`);
-        return;
-      }
-      const expectedCurrency = trip.currency;
-      const importedCurrencies = [
-        parsed.currency,
-        parsed.currencyConfig?.localCurrency,
-        ...(parsed.activities || []).map((activity) => activity.localCurrencyCode || activity.currency),
-        ...(parsed.hotels || []).map((hotel) => hotel.localCurrencyCode || hotel.currency),
-        ...(parsed.flights || []).map((flight) => flight.localCurrencyCode).filter(Boolean),
-      ];
-      if (importedCurrencies.some((currency) => currency && currency !== expectedCurrency && currency !== "CAD")) {
-        setMessage(`Currency mismatch: ${trip.title} backups should only use ${expectedCurrency} plus CAD comparison values.`);
-        return;
-      }
-      if (!window.confirm(`Replace ${trip.title} with this JSON backup?`)) return;
-      replaceActiveTrip(parsed);
-      setMessage("JSON backup applied locally.");
-    } catch {
-      setMessage("JSON backup could not be applied.");
-    }
-  }
-
-  function downloadBackup() {
-    const blob = new Blob([JSON.stringify(trip, null, 2)], { type: "application/json;charset=utf-8" });
-    const url = URL.createObjectURL(blob);
-    const anchor = document.createElement("a");
-    anchor.href = url;
-    anchor.download = `${trip.id}-backup.json`;
-    anchor.click();
-    URL.revokeObjectURL(url);
-  }
-
-  return (
-    <section className="content-section import-panel">
-      <div className="section-heading">
-        <div>
-          <p className="eyebrow">Non-destructive import</p>
-          <h2>{trip.title} import and backup</h2>
-        </div>
-        <Import size={22} aria-hidden="true" />
-      </div>
-
-      {isPeru && (
-        <div className="source-note">
-          <h3>Peru source status</h3>
-          <p>Public Wanderlog state plus the local Wanderlog PDF are imported: 55 dated cards, exact PDF route-leg timings, 16 daily route summaries, 4 flights, 10 lodging blocks, 2 train/transit blocks, and 19 CAD expenses. Add more Google Doc notes here only if the doc changes later.</p>
-        </div>
-      )}
-      {isPortugal && (
-        <div className="source-note">
-          <h3>Portugal source status</h3>
-          <p>The Google Docs PDF and Wanderlog PDF are imported: 17 dated days, booked flights, booked lodging, Wanderlog route timing text, CAD/EUR expenses, Portugal map rows, and the remaining booking checklist.</p>
-        </div>
-      )}
-
-      <div className="textarea-grid">
-        <label className="field">
-          <span>Paste Wanderlog text or JSON</span>
-          <textarea value={wanderlogText} onChange={(event) => setWanderlogText(event.target.value)} placeholder="Paste Wanderlog export here" />
-        </label>
-        <label className="field">
-          <span>Paste Google Doc notes</span>
-          <textarea value={googleDocText} onChange={(event) => setGoogleDocText(event.target.value)} placeholder="Add Google Doc note" />
-        </label>
-      </div>
-
-      <div className="maps-toolbar">
-        <button className="ghost-button" type="button" onClick={previewPaste}><Clipboard size={17} /> Preview pasted notes</button>
-        <button className="primary-button" type="button" onClick={downloadBackup}><Download size={17} /> Export JSON backup</button>
-      </div>
-
-      <label className="field">
-        <span>Restore from JSON backup</span>
-        <textarea value={backupText} onChange={(event) => setBackupText(event.target.value)} placeholder={`Paste a ${trip.id} JSON backup here`} />
-      </label>
-      <div className="maps-toolbar">
-        <button className="ghost-button" type="button" onClick={previewBackup}>Preview JSON backup</button>
-        <button className="danger-button" type="button" onClick={applyBackup}>Apply JSON backup</button>
-      </div>
-      <p className="quiet-note">{message}</p>
-    </section>
-  );
-}
-
-function MorePanel({
-  trip,
-  activities,
-  routeSuggestions,
-  replaceActiveTrip,
-}: {
-  trip: Trip;
-  activities: TripActivity[];
-  routeSuggestions: RouteSuggestion[];
-  replaceActiveTrip: (trip: Trip) => void;
-}) {
-  return (
-    <div className="more-grid">
-      <AssistantPanel trip={trip} activities={activities} routeSuggestions={routeSuggestions} />
-      <ImportPanel trip={trip} replaceActiveTrip={replaceActiveTrip} />
-    </div>
   );
 }
 

@@ -51,14 +51,15 @@ assert(expenses.find((item) => item.merchant === "Air Transat 7463")?.city === "
 
 const repoRoot = new URL("..", import.meta.url);
 const tracked = execFileSync("git", ["ls-files", "-z"], { cwd: repoRoot, encoding: "utf8" }).split("\0").filter(Boolean);
-const sensitiveTokens = [
-  ["YPT", "TO3"],
-  ["AO", "742L"],
-  ["4537", "\\s+XXXX"],
-  ["HMXT4", "PHSFQ"],
-  ["312889", "577786814"],
-].map((parts) => parts.join(""));
-const sensitivePattern = new RegExp(sensitiveTokens.join("|"));
+// Real booking codes stay out of the repository: list them, one per line, in the
+// gitignored scripts/sensitive-tokens.local.txt. Masked card numbers are always checked.
+const tokenFile = new URL("sensitive-tokens.local.txt", import.meta.url);
+const localTokens = fs.existsSync(tokenFile)
+  ? fs.readFileSync(tokenFile, "utf8").split("\n").map((line) => line.trim()).filter(Boolean)
+  : [];
+if (!localTokens.length) console.warn("No scripts/sensitive-tokens.local.txt: booking codes were not checked.");
+const escapeRegExp = (value) => value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+const sensitivePattern = new RegExp(["\\b\\d{4}\\s+X{4}\\b", ...localTokens.map(escapeRegExp)].join("|"));
 for (const path of tracked) {
   const value = fs.readFileSync(new URL(`../${path}`, import.meta.url), "utf8");
   assert(!sensitivePattern.test(value), `Sensitive booking or account reference found in ${path}`);

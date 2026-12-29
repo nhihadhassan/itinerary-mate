@@ -294,7 +294,7 @@ export const portugalActualTrip: TripActuals = {
   expenses,
   visits,
   journalDays,
-  sourceNote: "Wanderlog is the authoritative route and expense source. The Scotiabank statement ending June 8 was used only to verify matching prepaid bookings; no statement transaction was imported twice.",
+  sourceNote: "Wanderlog is the authoritative route and expense source. A bank statement was used only to verify matching prepaid bookings; no statement transaction was imported twice.",
 };
 
 export function portugalActualMarkdown(actuals = portugalActualTrip) {

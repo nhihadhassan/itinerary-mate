@@ -1,7 +1,9 @@
 {
   "name": "Itinerary Mate",
   "short_name": "Itinerary Mate",
-  "description": "Local-first multi-trip itinerary tracker for Japan, Peru, budgets, flights, lodging, notes, and map exports.",
+  "description": "Local-first planner for Japan, Peru and Portugal trips: itineraries, places, budgets, flights, lodging, journal and map exports.",
+  "id": "/",
+  "lang": "en",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
@@ -12,7 +14,7 @@
       "src": "/icon.svg",
       "sizes": "any",
       "type": "image/svg+xml",
-      "purpose": "any maskable"
+      "purpose": "any"
     }
   ]
 }
