@@ -73,13 +73,14 @@ export function Sharing({
       });
       if (result.conflict)
         return "Cloud changed. Download a separate copy to compare before replacing anything.";
-      update({
-        trips: data.trips.map((v) =>
+      // Edits made while uploading must survive, so change only this field.
+      update((latest) => ({
+        trips: latest.trips.map((v) =>
           v.id === t.id
             ? { ...v, sync: { user: userId!, revision: result.revision } }
             : v,
         ),
-      });
+      }));
       return "Uploaded revision " + result.revision;
     });
   }

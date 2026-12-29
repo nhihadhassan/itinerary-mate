@@ -2,9 +2,10 @@ import { createContext, useContext, useRef, useEffect } from "react";
 import { ArrowLeft, X } from "lucide-react";
 import { Link } from "react-router-dom";
 import type { State } from "./store";
+export type Change = Partial<State> | ((latest: State) => Partial<State>);
 type Context = {
   data: State;
-  update: (change: Partial<State>) => void;
+  update: (change: Change) => void;
   toast: (t: string) => void;
   status: string;
 };

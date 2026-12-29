@@ -1,4 +1,4 @@
-import { blank, days, type Trip } from "./domain.ts";
+import { blank, days, validDate, type Trip } from "./domain.ts";
 export function parseImport(raw: string): {
   trips: Trip[];
   saved: string[];
@@ -34,7 +34,7 @@ export function parseImport(raw: string): {
         days(t) > 366 ||
         typeof t.country !== "string" ||
         typeof t.date !== "string" ||
-        (t.date && !Number.isFinite(Date.parse(t.date)))
+        !validDate(t.date)
       )
         throw Error();
       new Intl.DateTimeFormat("en", { timeZone: t.zone });

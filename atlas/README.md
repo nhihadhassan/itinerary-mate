@@ -26,6 +26,8 @@ Open Profile, sign in, then enable sync on each trusted device. One browser prof
 
 The schema source is supabase/migrations/20261229143956_atlas_private_sync.sql. Already applied via SQL to the designated project. Do not replay the initial migration or push unrelated project migrations. The atlas-sync Edge Function checks the Clerk signature, issuer, expiry, session and exact authorized origin. Supabase gateway JWT checking is disabled for this function only. Keep its internal verification mandatory. It uses the built-in server database connection with a fixed, parameterized call. Direct API roles have no grants. RLS with no policies is intentional.
 
+Sync is limited to approved accounts by `supabase/migrations/20261230000000_atlas_closed_enrolment.sql`; apply it to production by hand, once. To approve a friend, ask for the Atlas ID shown under Profile after they sign in, then run `insert into atlas.pilot values ('atlas-clerk', 'user_...');`.
+
 Production is [atlas.nhihadhassan.ca](https://atlas.nhihadhassan.ca). Its only accepted token issuer is https://clerk.atlas.nhihadhassan.ca. Local development uses the test publishable key and cannot sync against production. Never add localhost or preview origins to this endpoint. Browser storage is origin-specific. Export plans from the old preview and import on the new domain if needed.
 
 Run node scripts/production-smoke.mjs with Playwright installed to check the anonymous HTTPS trip route, Clerk email form and signup link in fresh desktop Chromium and phone WebKit contexts. It does not sign in or send mail.

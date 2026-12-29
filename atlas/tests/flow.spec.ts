@@ -187,3 +187,22 @@ test("new destinations open and show a route", async ({ page }) => {
     page.getByRole("heading", { name: "Medinas and desert" }),
   ).toBeVisible();
 });
+test("two open tabs keep both edits", async ({ page, context }) => {
+  await page.goto("/trips/new");
+  await page.getByLabel("Where to?").fill("Tabs");
+  await page.getByText("Create trip").click();
+  await expect(page.locator(".banner")).toBeVisible();
+  const other = await context.newPage();
+  await other.goto(page.url());
+  for (const [tab, name] of [
+    [page, "From one"],
+    [other, "From two"],
+  ] as const) {
+    await tab.getByText("Add stop").click();
+    await tab.getByLabel("Title").fill(name);
+    await tab.getByText("Save stop").click();
+    await expect(tab.getByText(name)).toBeVisible();
+  }
+  await page.reload();
+  await expect(page.locator(".entry b")).toHaveText(["From one", "From two"]);
+});

@@ -1,19 +1,15 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { PGlite } from "@electric-sql/pglite";
-import { readFile } from "node:fs/promises";
+import { readdir, readFile } from "node:fs/promises";
 test("authenticated isolation, grant, replay, stale edits and revocation", async () => {
   const db = new PGlite();
   try {
     await db.exec(
       "create role authenticated;create role anon;create role service_role",
     );
-    await db.exec(
-      await readFile(
-        "supabase/migrations/20261229143956_atlas_private_sync.sql",
-        "utf8",
-      ),
-    );
+    for (const name of (await readdir("supabase/migrations")).sort())
+      await db.exec(await readFile("supabase/migrations/" + name, "utf8"));
     const key = (x) => "user_" + x;
     const sync = async (x, action, args = {}) =>
       (
@@ -23,7 +19,14 @@ test("authenticated isolation, grant, replay, stale edits and revocation", async
           JSON.stringify(args),
         ])
       ).rows[0].r;
-    for (const x of ["a", "b", "c"]) await sync(x, "connect");
+    // A signed-up stranger gets no seat and spends no quota.
+    await assert.rejects(sync("stranger", "connect"), /Not enrolled/);
+    for (const x of ["a", "b", "c"]) {
+      await db.query("insert into atlas.pilot values('atlas-clerk',$1)", [
+        key(x),
+      ]);
+      await sync(x, "connect");
+    }
     await db.exec("set role authenticated");
     await assert.rejects(sync("a", "read"), /permission denied/);
     await assert.rejects(db.query("select * from atlas.plan"));

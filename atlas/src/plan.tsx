@@ -23,6 +23,7 @@ import { useAtlas, Sheet, Back } from "./context";
 import { Art, Scene } from "./art";
 import { RouteMap } from "./map";
 import { db } from "./store";
+import { mergeTrip } from "./merge";
 import {
   routes,
   createTrip,
@@ -302,7 +303,7 @@ function Planner({
     ),
     [edit, change] = useState<Entry>(),
     [config, show] = useState(false),
-    [undo, remember] = useState<Trip>(),
+    [undo, remember] = useState<{ before: Trip; after: Trip }>(),
     [stored, file] = useState<Blob>(),
     [selected, select] = useState(0);
   const base = "/trips/" + (sample ? "sample" : t.id),
@@ -375,7 +376,10 @@ function Planner({
     }
   }, [params]);
   function save(v: Trip) {
-    remember(t);
+    remember({ before: t, after: v });
+    store(v);
+  }
+  function store(v: Trip) {
     if (sample) demoSet(v);
     else
       update({
@@ -646,7 +650,8 @@ function Planner({
           {undo && (
             <button
               onClick={() => {
-                save(undo);
+                // Reverse only that change; anything newer stays.
+                store(mergeTrip(undo.after, undo.before, t));
                 remember(undefined);
               }}
             >

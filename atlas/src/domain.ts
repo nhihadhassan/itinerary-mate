@@ -273,6 +273,16 @@ export const routes = [
 ];
 export const days = (r: Route) => r.stops.reduce((n, s) => n + s.nights, 1);
 export const uid = () => crypto.randomUUID();
+// Empty, or a real calendar date written YYYY-MM-DD. Anything else breaks rendering.
+export function validDate(d: string) {
+  if (d === "") return true;
+  const time = Date.parse(d + "T12:00:00Z");
+  return (
+    /^\d{4}-\d{2}-\d{2}$/.test(d) &&
+    Number.isFinite(time) &&
+    new Date(time).toISOString().startsWith(d)
+  );
+}
 export const dayAt = (date: string, offset: number) =>
   new Date(Date.parse(date + "T12:00:00Z") + offset * 86400000)
     .toISOString()

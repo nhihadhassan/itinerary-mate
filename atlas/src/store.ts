@@ -1,5 +1,6 @@
 import { openDB } from "idb";
-import { type Trip } from "./domain";
+import { validDate, type Trip } from "./domain";
+import { rebase, same } from "./merge";
 export type State = {
   trips: Trip[];
   saved: string[];
@@ -13,10 +14,28 @@ export const db = openDB("atlas-local", 1, {
     d.createObjectStore("files");
   },
 });
-export const read = async (key: string): Promise<State> =>
-  (await (await db).get("data", key)) ?? empty;
-export const write = async (key: string, s: State) =>
-  (await db).put("data", s, key);
+// Tells other tabs on this device to reload.
+export const channel =
+  typeof BroadcastChannel === "undefined"
+    ? undefined
+    : new BroadcastChannel("atlas");
+// A date saved by an older version must not stop the app from opening.
+const repair = (s: State): State => ({
+  ...s,
+  trips: s.trips.map((t) => (validDate(t.date) ? t : { ...t, date: "" })),
+});
+export const read = async (): Promise<State> =>
+  repair((await (await db).get("data", "local")) ?? empty);
+// Another tab may have written since `base`, so merge instead of overwriting.
+export async function commit(base: State, next: State) {
+  const tx = (await db).transaction("data", "readwrite");
+  const disk: State = (await tx.store.get("local")) ?? empty;
+  const merged = same(disk, base) ? next : rebase(base, next, disk);
+  await tx.store.put(merged, "local");
+  await tx.done;
+  channel?.postMessage("changed");
+  return merged;
+}
 export function download(name: string, value: unknown) {
   const url = URL.createObjectURL(
     new Blob([JSON.stringify(value)], { type: "application/json" }),

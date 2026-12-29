@@ -24,8 +24,9 @@ import {
 } from "lucide-react";
 import { Discover, Surprise, AI, Preview, Customize } from "./discover";
 import { Trips, Plan, NewTrip } from "./plan";
-import { empty, read, write, download, type State } from "./store";
-import { C, Sheet, useAtlas } from "./context";
+import { channel, commit, empty, read, download, type State } from "./store";
+import { C, Sheet, useAtlas, type Change } from "./context";
+import { Recover } from "./recover";
 import { Import } from "./restore";
 import { Privacy } from "./privacy";
 import "./style.css";
@@ -162,12 +163,16 @@ function App() {
   const [data, set] = useState<State>(),
     [msg, toast] = useState(""),
     [status, report] = useState("On this device");
-  const current = useRef(empty);
+  const current = useRef(empty),
+    // The stored state that `current` was built on, and writes still to land.
+    base = useRef(empty),
+    pending = useRef(0),
+    queue = useRef(Promise.resolve());
   const loc = useLocation();
   useEffect(() => {
-    read("local")
+    read()
       .then((s) => {
-        current.current = s;
+        current.current = base.current = s;
         set(s);
       })
       .catch(() => {
@@ -183,23 +188,48 @@ function App() {
     const t = setTimeout(() => toast(""), 3200);
     return () => clearTimeout(t);
   }, [msg]);
-  function update(change: Partial<State>) {
-    const next = { ...current.current, ...change };
+  function update(change: Change) {
+    const next = {
+      ...current.current,
+      ...(typeof change === "function" ? change(current.current) : change),
+    };
     current.current = next;
+    pending.current++;
     report("Saving…");
-    write("local", next)
-      .then(() => {
+    queue.current = queue.current.then(async () => {
+      try {
+        const merged = await commit(base.current, next);
         if (current.current === next) {
-          set(next);
+          current.current = base.current = merged;
+          set(merged);
           report("On this device");
-        }
-      })
-      .catch(() => {
+        } else base.current = next;
+      } catch {
         set(current.current);
         report("Unsaved · Export now");
         toast("Storage full. Export your plans from Profile.");
-      });
+      } finally {
+        pending.current--;
+      }
+    });
   }
+  // Picks up writes made by sync or another tab. A pending write merges them itself.
+  function refresh() {
+    queue.current = queue.current.then(async () => {
+      try {
+        const disk = await read();
+        if (pending.current || current.current !== base.current) return;
+        current.current = base.current = disk;
+        set(disk);
+      } catch {
+        report("Storage unavailable");
+      }
+    });
+  }
+  useEffect(() => {
+    channel?.addEventListener("message", refresh);
+    return () => channel?.removeEventListener("message", refresh);
+  }, []);
   useEffect(() => {
     if (status !== "Saving…" && !status.startsWith("Unsaved")) return;
     const warn = (event: BeforeUnloadEvent) => {
@@ -209,15 +239,7 @@ function App() {
     window.addEventListener("beforeunload", warn);
     return () => window.removeEventListener("beforeunload", warn);
   }, [status]);
-  const cloud = useSync(
-    data,
-    status,
-    (s) => {
-      current.current = s;
-      set(s);
-    },
-    toast,
-  );
+  const cloud = useSync(data, status, refresh, toast);
   const { signOut } = useClerk();
   if (cloud.session && cloud.userId && cloud.session.subject !== cloud.userId)
     return (
@@ -275,18 +297,20 @@ createRoot(document.getElementById("root")!).render(
   location.pathname.replace(/\/$/, "") === "/privacy" ? (
     <Privacy />
   ) : (
-    <ClerkProvider
-      publishableKey={
-        import.meta.env.PROD
-          ? "pk_live_Y2xlcmsuYXRsYXMubmhpaGFkaGFzc2FuLmNhJA"
-          : "pk_test_bm90ZWQtaWJleC02Njc5LmNsZXJrLmFjY291bnRzLmRldiQ"
-      }
-      telemetry={false}
-    >
-      <BrowserRouter>
-        <App />
-      </BrowserRouter>
-    </ClerkProvider>
+    <Recover>
+      <ClerkProvider
+        publishableKey={
+          import.meta.env.PROD
+            ? "pk_live_Y2xlcmsuYXRsYXMubmhpaGFkaGFzc2FuLmNhJA"
+            : "pk_test_bm90ZWQtaWJleC02Njc5LmNsZXJrLmFjY291bnRzLmRldiQ"
+        }
+        telemetry={false}
+      >
+        <BrowserRouter>
+          <App />
+        </BrowserRouter>
+      </ClerkProvider>
+    </Recover>
   ),
 );
 if (import.meta.env.PROD && "serviceWorker" in navigator)
