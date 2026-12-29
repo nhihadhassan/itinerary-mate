@@ -5,12 +5,12 @@ In order. Tick each one, and note anything that looks wrong.
 ## 1. Real trips (A0, A8) · reconciliation and restore verified 2026-12-29
 Japan, Peru and Portugal (158 entries) are imported and confirmed on the phone. An export read back with all entries identical.
 
-Reconciliation compared the original private exports with the Atlas export. All 158 activities in the three trips matched exactly. Planned costs and historical expenses matched across the available legacy backups. The Atlas export has the original archive, and the private production library matched the exported library checksum before and after the integrity migration. Restoring into fresh Chromium and WebKit contexts reproduced all plans, bookmarks and archive bytes. Chromium also reloaded the restored library offline.
+Reconciliation compared the original private exports with the Atlas export. All 158 activities in the three trips matched exactly. Planned costs and historical expenses matched across the available legacy backups. The Atlas export has the original archive, and the private production library matched the exported library checksum before and after the integrity migration. Restoring into fresh Chromium and WebKit contexts reproduced all plans, bookmarks and archive bytes. Chromium also reloaded the restored library offline. A synthetic WebKit trip reloaded, exposed its cached ticket and saved an edit with the HTTP server stopped.
 
 Still open: confirm that no other old browser or phone holds unique records. Keep the private original exports. Atlas imports activities and retains the original archive locally. Profile provides an original archive download and ticket recovery. Costs, historical journals and attachment records remain in the archive.
 
 ## 2. Real phone (A2, A6)
-1. Open https://atlas.nhihadhassan.ca, sign in and enable sync.
+1. Open https://atlas.nhihadhassan.ca, sign in and enable sync. The laptop already passed Sync now under the new production build. Close every old Atlas tab and reopen if the new Profile controls are missing.
 2. Add it to the home screen and open it from there.
 3. Turn on airplane mode. Close and reopen Atlas, open a trip, add a stop and open a saved ticket.
 4. Turn airplane mode off. Check the stop appears on your laptop.
