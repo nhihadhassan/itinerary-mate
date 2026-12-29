@@ -1,6 +1,6 @@
 # Itinerary Mate: record of the old app
 
-> **Retired design. Do not audit, fix or extend it.** The current product is **Atlas** ([atlas.nhihadhassan.ca](https://atlas.nhihadhassan.ca), code in `atlas/`). This file only records what the old app did.
+> **Retired design. Do not audit, fix or extend it.** The current product is **Atlas** ([atlas.nhihadhassan.ca](https://atlas.nhihadhassan.ca), code at the repository root). This file only records what the old app did.
 
 Taken on 29 December 2026 from `main` at `4937661`, the version live at `itinerary-mate.vercel.app`. Fixes in the unmerged pull request 7 are not included.
 

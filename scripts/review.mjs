@@ -1,5 +1,5 @@
 import { readdirSync, mkdirSync, copyFileSync, writeFileSync } from "node:fs";
-const refs = "../docs/atlas/boards";
+const refs = "docs/atlas/boards";
 const dir = process.argv[2] || "playwright-report/compare";
 mkdirSync(dir, { recursive: true });
 const rows = readdirSync(refs)

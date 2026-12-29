@@ -8,7 +8,7 @@ Japan, Peru and Portugal (158 entries) are imported and confirmed on the phone. 
 Still open:
 1. Compare planned costs and expenses with the old app. Atlas does not show them.
 2. Restore an export into an empty library, for example a separate browser profile, and check the trips.
-3. If another browser or device holds a different copy of the old app, export it with `atlas/scripts/legacy-export.js` and compare before retiring the old app. Importing does not merge trips with matching IDs.
+3. If another browser or device holds a different copy of the old app, export it with `scripts/legacy-export.js` and compare before retiring the old app. Importing does not merge trips with matching IDs.
 
 Atlas imports activities only. Keep the old app and the export files.
 
@@ -20,7 +20,7 @@ Atlas imports activities only. Keep the old app and the export files.
 5. Look at Explore and a trip in light and dark, then with VoiceOver on and with larger text.
 
 ## 3. Friend invite (A5)
-1. Your friend signs in, opens Profile and sends you their Atlas ID. Approve it in the database (see [atlas/README.md](../../atlas/README.md)), then they enable sync.
+1. Your friend signs in, opens Profile and sends you their Atlas ID. Approve it in the database (see [README.md](../../README.md)), then they enable sync.
 2. Publish a shared copy of a test trip, enter the ID, choose Viewer and create the invitation.
 3. Your friend accepts the code and saves the copy. Then revoke and check they can no longer load it.
 4. Review who has a pilot membership and remove anyone you do not expect.
