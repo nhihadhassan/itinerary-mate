@@ -1,5 +1,8 @@
-const CACHE_NAME = "itinerary-mate-core-v4-20260603";
-const CORE_ASSETS = ["/", "/index.html", "/manifest.webmanifest", "/icon.svg"];
+// The two placeholders are replaced at build time (see vite.config.ts).
+const BUILD_ID = "__BUILD_ID__";
+const BUILD_ASSETS = "__BUILD_ASSETS__";
+const CACHE_NAME = `itinerary-mate-${BUILD_ID}`;
+const CORE_ASSETS = ["/", "/manifest.webmanifest", "/icon.svg", ...(Array.isArray(BUILD_ASSETS) ? BUILD_ASSETS : [])];
 
 self.addEventListener("install", (event) => {
   event.waitUntil(
@@ -16,29 +19,32 @@ self.addEventListener("activate", (event) => {
   );
 });
 
-self.addEventListener("message", (event) => {
-  if (event.data?.type === "SKIP_WAITING") {
-    self.skipWaiting();
-  }
-});
-
 self.addEventListener("fetch", (event) => {
   const request = event.request;
-  if (request.method !== "GET") return;
-
   const url = new URL(request.url);
-  if (url.origin !== self.location.origin) {
-    event.respondWith(fetch(request).catch(() => caches.match("/")));
+  // Map tiles, photos and search go straight to the network.
+  if (request.method !== "GET" || url.origin !== self.location.origin) return;
+
+  // Hashed build files never change, so the cache can answer first.
+  if (url.pathname.startsWith("/assets/")) {
+    event.respondWith(caches.match(request, { ignoreVary: true }).then((hit) => hit || fetch(request)));
     return;
   }
 
   event.respondWith(
     fetch(request)
       .then((response) => {
-        const copy = response.clone();
-        caches.open(CACHE_NAME).then((cache) => cache.put(request, copy));
+        if (response.ok && !response.redirected) {
+          const copy = response.clone();
+          event.waitUntil(caches.open(CACHE_NAME).then((cache) => cache.put(request, copy)));
+        }
         return response;
       })
-      .catch(() => caches.match(request).then((cached) => cached || caches.match("/"))),
+      .catch(async () => {
+        const navigating = request.mode === "navigate";
+        const cached = await caches.match(request, { ignoreVary: true, ignoreSearch: navigating });
+        if (cached) return cached;
+        return (navigating && (await caches.match("/"))) || Response.error();
+      }),
   );
 });

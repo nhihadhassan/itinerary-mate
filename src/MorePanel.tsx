@@ -1,5 +1,6 @@
 import { useState } from "react";
 import type { Trip, TripActivity, RouteSuggestion } from "./tripTypes";
+import { tripProblem } from "./lib/validateTrip";
 import {
   Bot,
   Clipboard,
@@ -15,16 +16,23 @@ export default function MorePanel({
   activities,
   routeSuggestions,
   replaceActiveTrip,
+  resetTrip,
 }: {
   trip: Trip;
   activities: TripActivity[];
   routeSuggestions: RouteSuggestion[];
   replaceActiveTrip: (trip: Trip) => void;
+  resetTrip: () => void;
 }) {
   return (
     <div className="more-grid">
       <AssistantPanel trip={trip} activities={activities} routeSuggestions={routeSuggestions} />
       <ImportPanel trip={trip} replaceActiveTrip={replaceActiveTrip} />
+      <section className="content-section">
+        <h2>Start over</h2>
+        <p>Replace your saved {trip.title} with the built-in version. Export a backup first if you want to keep your changes.</p>
+        <button className="danger-button" type="button" onClick={resetTrip}>Reset {trip.title}</button>
+      </section>
     </div>
   );
 }
@@ -54,7 +62,7 @@ function AssistantPanel({ trip, activities, routeSuggestions }: { trip: Trip; ac
       <p>These suggestions use local rules based on the current itinerary. Nothing is sent to an AI service.</p>
       <div className="prompt-grid">
         {["make this day lighter", "optimize this route", "find cheaper alternatives", "add more food stops", "turn this into a map list", "what should I skip if it rains?"].map((prompt) => (
-          <button key={prompt} type="button" className={activePrompt === prompt ? "ghost-button active-prompt" : "ghost-button"} onClick={() => setActivePrompt(prompt)}>{prompt}</button>
+          <button key={prompt} type="button" className={activePrompt === prompt ? "ghost-button active-prompt" : "ghost-button"} aria-pressed={activePrompt === prompt} onClick={() => setActivePrompt(prompt)}>{prompt}</button>
         ))}
       </div>
       <div className="source-note">
@@ -121,6 +129,11 @@ function ImportPanel({ trip, replaceActiveTrip }: { trip: Trip; replaceActiveTri
         setMessage(`Currency mismatch: ${trip.title} backups should only use ${expectedCurrency} plus CAD comparison values.`);
         return;
       }
+      const problem = tripProblem(parsed);
+      if (problem) {
+        setMessage(`This backup can't be applied: ${problem}.`);
+        return;
+      }
       if (!window.confirm(`Replace ${trip.title} with this JSON backup?`)) return;
       replaceActiveTrip(parsed);
       setMessage("JSON backup applied locally.");
@@ -149,8 +162,8 @@ function ImportPanel({ trip, replaceActiveTrip }: { trip: Trip; replaceActiveTri
         <Import size={22} aria-hidden="true" />
       </div>
 
-      {isPeru && <div className="source-note"><h3>Peru source status</h3><p>Public Wanderlog state plus the local Wanderlog PDF are imported: 55 dated cards, exact PDF route-leg timings, 16 daily route summaries, 4 flights, 10 lodging blocks, 2 train/transit blocks, and 19 CAD expenses. Add more Google Doc notes here only if the doc changes later.</p></div>}
-      {isPortugal && <div className="source-note"><h3>Portugal source status</h3><p>The Google Docs PDF and Wanderlog PDF are imported: 17 dated days, booked flights, booked lodging, Wanderlog route timing text, CAD/EUR expenses, Portugal map rows, and the remaining booking checklist.</p></div>}
+      {isPeru && <div className="source-note"><h3>Peru source status</h3><p>Built from saved Wanderlog details: dated cards, route timings, flights, stays, transit and CAD expenses.</p></div>}
+      {isPortugal && <div className="source-note"><h3>Portugal source status</h3><p>Built from saved trip notes: 17 dated days, flights, stays, route timings, expenses and the booking checklist.</p></div>}
 
       <div className="textarea-grid">
         <label className="field"><span>Paste Wanderlog text or JSON</span><textarea value={wanderlogText} onChange={(event) => setWanderlogText(event.target.value)} placeholder="Paste Wanderlog export here" /></label>
@@ -167,7 +180,7 @@ function ImportPanel({ trip, replaceActiveTrip }: { trip: Trip; replaceActiveTri
         <button className="ghost-button" type="button" onClick={previewBackup}>Preview JSON backup</button>
         <button className="danger-button" type="button" onClick={applyBackup}>Apply JSON backup</button>
       </div>
-      <p className="quiet-note">{message}</p>
+      <p className="quiet-note" role="status">{message}</p>
     </section>
   );
 }

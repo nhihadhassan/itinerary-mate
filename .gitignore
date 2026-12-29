@@ -33,3 +33,6 @@ test-results/
 # Private trip source documents
 docs/June 2026 e-statement.pdf
 docs/Trip to Portugal – Wanderlog.pdf
+
+# Booking codes used by the privacy check
+scripts/sensitive-tokens.local.txt
