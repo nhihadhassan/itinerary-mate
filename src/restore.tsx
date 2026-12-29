@@ -1,12 +1,19 @@
 import { useAtlas } from "./context";
 import { useState } from "react";
 import { parseImport, reconciliation, type Check } from "./transfer";
+import { same } from "./merge";
+import { uid } from "./domain";
 type Last = { ids: string[]; saved: string[]; archive?: string };
 // Kept outside the component so Undo is still there after Profile closes.
 let last: Last | undefined;
 export function Import() {
   const { data, update, toast } = useAtlas(),
     [result, set] = useState<ReturnType<typeof parseImport>>();
+  const [keepBoth, keep] = useState(false);
+  const conflicting =
+    result?.trips.filter((t) =>
+      data.trips.some((v) => v.id === t.id && !same(v, t)),
+    ) ?? [];
   const [checks, check] = useState<Check[]>([]);
   const [undo, set_] = useState(last);
   const remember = (v?: Last) => set_((last = v));
@@ -23,13 +30,16 @@ export function Import() {
             if (!file) return;
             e.target.value = "";
             set(undefined);
+            keep(false);
             check([]);
             fail("");
             try {
               if (file.size > 12000000) throw Error();
               const raw = await file.text();
-              set(parseImport(raw));
-              check(reconciliation(raw));
+              const parsed = parseImport(raw);
+              const totals = reconciliation(raw);
+              set(parsed);
+              check(totals);
             } catch {
               fail("Invalid or unsupported backup");
             }
@@ -73,6 +83,24 @@ export function Import() {
             If sync is on, imported plans will sync. Original archives stay
             here.
           </p>
+          {conflicting.length > 0 && (
+            <div role="alert">
+              <p>
+                {conflicting.length} matching{" "}
+                {conflicting.length === 1 ? "trip differs" : "trips differ"}{" "}
+                from this device. Keep the existing versions, or save separate
+                copies to compare.
+              </p>
+              <label>
+                <input
+                  type="checkbox"
+                  checked={keepBoth}
+                  onChange={(e) => keep(e.target.checked)}
+                />{" "}
+                Keep separate copies of differing trips
+              </label>
+            </div>
+          )}
           {checks.length > 0 && (
             <section aria-label="Totals to check">
               <h3>Totals to check</h3>
@@ -102,9 +130,19 @@ export function Import() {
                 );
                 return;
               }
-              const added = result.trips.filter(
-                (t) => !data.trips.some((v) => v.id === t.id),
-              );
+              const added = result.trips.flatMap((t) => {
+                const existing = data.trips.find((v) => v.id === t.id);
+                if (!existing) return [t];
+                if (!keepBoth || same(existing, t)) return [];
+                return [
+                  {
+                    ...t,
+                    id: uid(),
+                    sync: undefined,
+                    title: t.title + " (imported copy)",
+                  },
+                ];
+              });
               remember({
                 ids: added.map((t) => t.id),
                 saved: result.saved.filter((id) => !data.saved.includes(id)),
@@ -123,7 +161,9 @@ export function Import() {
               );
             }}
           >
-            Import missing trips
+            {keepBoth
+              ? "Import missing trips and copies"
+              : "Import missing trips"}
           </button>
         </>
       )}

@@ -151,11 +151,12 @@ export function Sharing({
           >
             <option value="">Choose trip</option>
             {rows
-              .filter((r) => !r.body?.deleted)
+              .filter((r) => r.permission === "owner" || !r.body?.deleted)
               .map((r) => (
                 <option key={r.id} value={r.id}>
                   {r.broken ? "Unreadable plan" : r.body.title} · cloud v
                   {r.revision}
+                  {r.body?.deleted ? " · deleted" : ""}
                 </option>
               ))}
             {data.trips
@@ -184,6 +185,28 @@ export function Sharing({
           )}
           {remote?.permission === "owner" && (
             <>
+              <button
+                onClick={() => {
+                  if (
+                    !confirm(
+                      "Remove this shared cloud copy and revoke all invitations? Downloaded personal copies stay with their owners.",
+                    )
+                  )
+                    return;
+                  void run(async () => {
+                    await rpc("delete_shared", { pid: remote.id });
+                    update((latest) => ({
+                      trips: latest.trips.map((t) =>
+                        t.id === remote.id ? { ...t, sync: undefined } : t,
+                      ),
+                    }));
+                    choose("");
+                    return "Shared cloud copy removed. Your personal trip is kept.";
+                  });
+                }}
+              >
+                Remove shared cloud copy
+              </button>
               <input
                 placeholder="Recipient Atlas ID"
                 aria-label="Recipient ID"

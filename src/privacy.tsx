@@ -65,7 +65,8 @@ export function Privacy() {
         People you invite can see the whole plan, including notes and addresses,
         and editors can change it. You can revoke their access, but that cannot
         remove copies they have already saved. Deleting a trip on your device
-        does not by itself delete its shared copy.
+        does not by itself delete its shared copy. The owner can remove the
+        shared cloud copy from Profile → Shared copies.
       </p>
 
       <h2>Services Atlas relies on</h2>

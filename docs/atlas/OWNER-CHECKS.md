@@ -2,15 +2,12 @@
 
 In order. Tick each one, and note anything that looks wrong.
 
-## 1. Your real trips (A0, A8) · imported 2026-12-29
+## 1. Real trips (A0, A8) · reconciliation and restore verified 2026-12-29
 Japan, Peru and Portugal (158 entries) are imported and confirmed on the phone. An export read back with all entries identical.
 
-Still open:
-1. Compare planned costs and expenses with the old app. Atlas does not show them.
-2. Restore an export into an empty library, for example a separate browser profile, and check the trips.
-3. If another browser or device holds a different copy of the old app, export it with `scripts/legacy-export.js` and compare before retiring the old app. Importing does not merge trips with matching IDs.
+Reconciliation compared the original private exports with the Atlas export. All 158 activities in the three trips matched exactly. Planned costs and historical expenses matched across the available legacy backups. The Atlas export has the original archive, and the private production library matched the exported library checksum before and after the integrity migration. Restoring into fresh Chromium and WebKit contexts reproduced all plans, bookmarks and archive bytes. Chromium also reloaded the restored library offline.
 
-Atlas imports activities only. Keep the old app and the export files.
+Still open: confirm that no other old browser or phone holds unique records. Keep the private original exports. Atlas imports activities and retains the original archive locally. Profile provides an original archive download and ticket recovery. Costs, historical journals and attachment records remain in the archive.
 
 ## 2. Real phone (A2, A6)
 1. Open https://atlas.nhihadhassan.ca, sign in and enable sync.

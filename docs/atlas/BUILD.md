@@ -1,6 +1,13 @@
 # Atlas · Production phone pilot · 2026-12-29
 
-## Planning update · built, not yet deployed
+## Personal-use readiness · 2026-12-29
+
+- Restored the actual backup in fresh Chromium and WebKit browser contexts. Both restored all plans and the exact archive; Chromium also reloaded offline. Physical phone airplane-mode testing is still required.
+- Validated imports and server-side private and shared plans, serialized conflicting tab saves with recovery, retained differing copies, added ticket downloads and removal for orphaned stops, and fixed WebKit ticket writes.
+- Applied `atlas_plan_integrity` to the designated private schema. The existing library passed the validation guard, its checksum and revision were unchanged, all Atlas tables have RLS, and direct public/authenticated function execution remains denied.
+- Remaining gates: real phone offline use, authenticated production sync across devices, confirm no unique legacy browser data, and later friend invitation rehearsal. The full CSP remains report-only pending a signed-in flow under the policy.
+
+## Planning update · deployed
 
 - Drag stops to reorder or onto another day, with arrow keys and Move earlier / Move later as alternatives. Timed stops stay in time order.
 - Trip settings → Change length previews night changes and displaced stops, with undo. Booked, timed and finished stops keep their place in their city.

@@ -60,10 +60,25 @@ export function useSync(
   const { userId, getToken, isLoaded } = useAuth();
   const [offlineReady, offline] = useState(false);
   useEffect(() => {
-    if ("serviceWorker" in navigator)
-      navigator.serviceWorker.ready
-        .then(() => offline(true))
-        .catch(() => offline(false));
+    if (!("serviceWorker" in navigator)) return;
+    let active = true;
+    const check = async () => {
+      try {
+        const available =
+          !!navigator.serviceWorker.controller &&
+          !!(await caches.match("/index.html"));
+        if (active) offline(available);
+      } catch {
+        if (active) offline(false);
+      }
+    };
+    void check();
+    navigator.serviceWorker.addEventListener("controllerchange", check);
+    void navigator.serviceWorker.ready.then(check);
+    return () => {
+      active = false;
+      navigator.serviceWorker.removeEventListener("controllerchange", check);
+    };
   }, []);
   const active = useRef(userId);
   active.current = userId;
