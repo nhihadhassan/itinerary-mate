@@ -1,12 +1,30 @@
 import { useEffect, useRef, useState } from "react";
 import { Cloud, CloudOff, RefreshCw } from "lucide-react";
-import { db, empty, type State } from "./store";
-import { library, same, reconcile, type Library } from "./merge";
+import { db, empty, repair, type State } from "./store";
+import { exchange, type Session, type SyncStore } from "./exchange";
+import { same } from "./merge";
 import { Sharing } from "./sharing";
 const endpoint =
   "https://zgafubhzhxikuknihmnu.supabase.co/functions/v1/atlas-sync";
 import { useAuth, useClerk } from "@clerk/react";
-type Session = { subject: string; base: Library; revision: number };
+// One sync at a time across every open tab.
+const exclusive = <T,>(task: () => Promise<T>): Promise<T> =>
+  navigator.locks
+    ? (navigator.locks.request("atlas-sync", task) as Promise<T>)
+    : task();
+const deviceStore: SyncStore = {
+  session: async () => (await db).get("data", "session"),
+  async merge(change) {
+    const tx = (await db).transaction("data", "readwrite");
+    const disk = repair((await tx.store.get("local")) ?? empty);
+    const { local, session, result } = change(disk);
+    await tx.store.put({ ...disk, ...local }, "local");
+    await tx.store.put(session, "session");
+    await tx.done;
+    return result;
+  },
+  keep: async (session) => (await db).put("data", session, "session"),
+};
 async function rpc(key: string, cmd: string, args: object = {}) {
   const response = await fetch(endpoint, {
     method: "POST",
@@ -24,7 +42,7 @@ async function rpc(key: string, cmd: string, args: object = {}) {
       response.status === 401
         ? "Sign in again to sync."
         : response.status === 403
-          ? "Pilot limit reached or access removed."
+          ? "This account is not approved for sync."
           : response.status === 429
             ? "Sync limit reached. Changes stay here."
             : response.status === 400 || response.status === 413
@@ -36,7 +54,7 @@ async function rpc(key: string, cmd: string, args: object = {}) {
 export function useSync(
   data: State | undefined,
   status: string,
-  apply: (s: State) => void,
+  reload: () => void,
   toast: (s: string) => void,
 ) {
   const { userId, getToken, isLoaded } = useAuth();
@@ -87,53 +105,21 @@ export function useSync(
     setBusy(true);
     say("Syncing…");
     try {
-      const remote = await call(session ? "read" : "connect", {
-        base: session?.revision ?? -1,
-      });
-      if (remote.subject !== userId || active.current !== userId)
-        throw Error("Sign in again.");
-      const base = session?.base || empty;
-      const cloud = library(remote.snapshot ?? base);
-      const current = latest.current;
-      const { snapshot, conflicts } = reconcile(base, library(current), cloud);
-      let revision = remote.revision;
-      if (!same(snapshot, cloud)) {
-        const ack = await call("save", { snapshot, base: revision });
-        if (!ack.accepted) {
-          if (retries.current++ < 2)
-            window.setTimeout(() => void run.current(), 1200);
-          throw Error("Cloud changed. Retry if needed.");
-        }
-        revision = ack.revision;
+      const done = await exclusive(() =>
+        exchange(userId, deviceStore, call, (conflicts) => {
+          reload();
+          if (conflicts)
+            toast("Both versions saved. Compare the offline copy in My trips.");
+        }),
+      );
+      setSession(done.session);
+      if (!done.accepted) {
+        if (retries.current++ < 2)
+          window.setTimeout(() => void run.current(), 1200);
+        throw Error("Cloud changed. Retry if needed.");
       }
-      const next = { revision, subject: remote.subject, base: snapshot };
-      const tx = (await db).transaction("data", "readwrite");
-      const disk = (await tx.store.get("local")) ?? empty;
-      if (
-        active.current !== userId ||
-        !same(disk, current) ||
-        saveState.current !== "On this device" ||
-        latest.current !== current
-      ) {
-        await tx.done;
-        if (
-          latest.current !== current ||
-          String(saveState.current) === "Saving…"
-        )
-          if (retries.current++ < 2)
-            window.setTimeout(() => void run.current(), 1200);
-        throw Error("Local edits pending. Refresh if another tab changed.");
-      }
-      const merged = { ...current, ...snapshot };
-      await tx.store.put(merged, "local");
-      await tx.store.put(next, "session");
-      await tx.done;
-      setSession(next);
-      apply(merged);
       retries.current = 0;
       say("Synced");
-      if (conflicts)
-        toast("Both versions saved. Compare the offline copy in My trips.");
       return true;
     } catch (error) {
       say(
@@ -186,7 +172,12 @@ export function useSync(
   return {
     session,
     offlineReady,
-    label: session && !userId ? "Signed out · Saved here" : label,
+    label:
+      session && !userId
+        ? isLoaded
+          ? "Signed out · Saved here"
+          : "Offline · Saved here"
+        : label,
     busy,
     ready,
     sync,
@@ -250,6 +241,7 @@ export function CloudPanel({
                 addresses, notes and bookmarks. Offline copies stay after
                 sign-out. Tickets and raw backups stay local.
               </small>
+              <small>Your Atlas ID · {userId}</small>
               <button
                 className="primary"
                 disabled={!ready || busy}

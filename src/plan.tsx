@@ -44,13 +44,14 @@ import {
   type Trip,
   type Entry,
 } from "./domain";
+import { same } from "./merge";
 function range(t: Trip) {
   return t.date
     ? dateLabel(t.date) + " – " + dateLabel(dayAt(t.date, days(t) - 1))
     : "Dates flexible";
 }
 export function Trips() {
-  const { update: store, data: library } = useAtlas();
+  const { update: store, data: library, toast } = useAtlas();
   const [params, query] = useSearchParams();
   const demo = params.get("preview") === "1";
   const [examples] = useState(() =>
@@ -61,7 +62,15 @@ export function Trips() {
     ].map((t) => ({ ...t, title: t.country })),
   );
   function adopt() {
-    store({ trips: [...library.trips, ...examples] });
+    const fresh = examples.filter(
+      (t) => !library.trips.some((v) => !v.deleted && v.source === t.source),
+    );
+    store({ trips: [...library.trips, ...fresh] });
+    toast(
+      fresh.length
+        ? "Added " + fresh.length + (fresh.length > 1 ? " trips" : " trip")
+        : "Those samples are already in your trips",
+    );
     query({});
   }
 
@@ -78,8 +87,12 @@ export function Trips() {
       tab === "Recently deleted"
         ? data.trips.filter((t) => t.deleted)
         : list.filter((t) =>
-            tab === "Dreaming" ? !t.date : current(t) > days(t),
+            tab === "Dreaming" ? !t.date : t.date && current(t) > days(t),
           );
+  useEffect(() => {
+    if (tab === "Recently deleted" && !data.trips.some((t) => t.deleted))
+      set("Past trips");
+  }, [data.trips, tab]);
   return (
     <main>
       <div className="row">
@@ -103,9 +116,13 @@ export function Trips() {
             <b>
               {current(first) > 0
                 ? "Day " + current(first)
-                : "In " + (1 - current(first)) + " days"}
+                : current(first) === 0
+                  ? "Tomorrow"
+                  : "In " + (1 - current(first)) + " days"}
             </b>
-            <h1>{first.title}</h1>
+            <h1 className={first.title.length > 24 ? "long" : ""}>
+              {first.title}
+            </h1>
             <strong>{range(first)}</strong>
             <span className="black">
               Open plan <ArrowRight />
@@ -135,6 +152,7 @@ export function Trips() {
           <button
             key={v}
             className={tab === v ? "sel" : ""}
+            aria-pressed={tab === v}
             onClick={() => set(v)}
           >
             {v}
@@ -149,7 +167,7 @@ export function Trips() {
                 onClick={() =>
                   update({
                     trips: data.trips.map((x) =>
-                      x.id === t.id ? { ...t, deleted: undefined } : x,
+                      x.id === t.id ? { ...x, deleted: undefined } : x,
                     ),
                   })
                 }
@@ -216,6 +234,7 @@ export function NewTrip() {
           <input
             required
             pattern=".*\S.*"
+            title="Enter a name"
             maxLength={90}
             name="title"
             placeholder="A city, country or trip name"
@@ -234,7 +253,7 @@ export function NewTrip() {
         </label>
         <label>
           Start date · optional
-          <input name="date" type="date" />
+          <input name="date" type="date" max="9999-12-31" />
         </label>
         <Zone />
         <button className="primary">
@@ -264,7 +283,7 @@ function Zone({
 }
 export function Plan() {
   const { id, view } = useParams(),
-    { data } = useAtlas(),
+    { data, update } = useAtlas(),
     [sample] = useState(example);
   const t =
     id === "sample"
@@ -275,6 +294,20 @@ export function Plan() {
       <main>
         <Back to="/trips" label="My trips" />
         <h1>Trip unavailable</h1>
+        {data.trips.some((v) => v.id === id && v.deleted) && (
+          <button
+            className="primary"
+            onClick={() =>
+              update({
+                trips: data.trips.map((v) =>
+                  v.id === id ? { ...v, deleted: undefined } : v,
+                ),
+              })
+            }
+          >
+            Restore this trip
+          </button>
+        )}
       </main>
     );
   return <Planner trip={t} sample={id === "sample"} view={view} />;
@@ -294,7 +327,7 @@ function Planner({
   const [demo, demoSet] = useState(trip),
     t = sample ? demo : trip;
   const today = sample ? 4 : Math.min(days(t), Math.max(1, current(t)));
-  const [d, set] = useState(
+  const [picked, set] = useState(
       Math.max(
         1,
         Math.min(days(t), Math.trunc(Number(params.get("day")) || today)),
@@ -302,9 +335,15 @@ function Planner({
     ),
     [edit, change] = useState<Entry>(),
     [config, show] = useState(false),
-    [undo, remember] = useState<Trip>(),
+    [undo, remember] = useState<{
+      before: Trip;
+      after: Trip;
+      label: string;
+    }>(),
     [stored, file] = useState<Blob>(),
     [selected, select] = useState(0);
+  // Undo can shorten the trip below the day that was open.
+  const d = Math.min(picked, days(t));
   const base = "/trips/" + (sample ? "sample" : t.id),
     places = view === "places",
     map = view === "map",
@@ -343,7 +382,10 @@ function Planner({
     const other = t.items.find((i) => i.id === value);
     if (kind === "day") {
       if (Number(value) === item.day) return;
-      save({ ...t, items: move(t.items, item.id, Number(value)) });
+      save(
+        { ...t, items: move(t.items, item.id, Number(value)) },
+        "Moved " + item.title,
+      );
       toast("Moved to Day " + value);
     } else if (other && other.id !== item.id) {
       if (item.time || other.time)
@@ -352,12 +394,19 @@ function Planner({
         list.findIndex((i) => i.id === item.id) <
         list.findIndex((i) => i.id === other.id);
       const before = down ? list[list.indexOf(other) + 1]?.id : other.id;
-      save({ ...t, items: move(t.items, item.id, d, before) });
+      save(
+        { ...t, items: move(t.items, item.id, d, before) },
+        "Moved " + item.title,
+      );
     }
   }
   function reorder(id: string, step: -1 | 1) {
+    const item = t.items.find((i) => i.id === id);
+    if (item?.time) return toast("Timed stops stay in time order");
     const items = nudge(t, id, step);
-    if (items !== t.items) save({ ...t, items });
+    if (items === t.items) return;
+    save({ ...t, items }, "Moved " + item?.title);
+    toast("Moved " + item?.title + (step < 0 ? " earlier" : " later"));
   }
   function add() {
     change({
@@ -374,8 +423,8 @@ function Planner({
       query({}, { replace: true });
     }
   }, [params]);
-  function save(v: Trip) {
-    remember(t);
+  function save(v: Trip, label = "Trip updated") {
+    remember({ before: t, after: v, label });
     if (sample) demoSet(v);
     else
       update({
@@ -383,14 +432,22 @@ function Planner({
       });
   }
   function item(e: Entry, remove = false) {
-    save({
-      ...t,
-      items: remove
-        ? t.items.filter((i) => i.id !== e.id)
-        : t.items.some((i) => i.id === e.id)
-          ? t.items.map((i) => (i.id === e.id ? e : i))
-          : [...t.items, e],
-    });
+    const verb = remove
+      ? "Removed "
+      : !t.items.some((i) => i.id === e.id)
+        ? "Added "
+        : "Saved ";
+    save(
+      {
+        ...t,
+        items: remove
+          ? t.items.filter((i) => i.id !== e.id)
+          : t.items.some((i) => i.id === e.id)
+            ? t.items.map((i) => (i.id === e.id ? e : i))
+            : [...t.items, e],
+      },
+      verb + e.title,
+    );
     change(undefined);
   }
   function link(i: Entry) {
@@ -399,14 +456,31 @@ function Planner({
       : "https://www.google.com/maps/search/?api=1&query=" +
           encodeURIComponent(i.address || i.title);
   }
+  // Imported and shared trips can carry any web address as a "place".
+  function check(event: React.MouseEvent, i: Entry) {
+    if (!i.address.startsWith("https://")) return;
+    let host = "";
+    try {
+      host = new URL(i.address).hostname;
+    } catch {}
+    if (
+      /^((www|maps)\.)?google\.[a-z.]+$|^maps\.(apple\.com|app\.goo\.gl)$/.test(
+        host,
+      )
+    )
+      return;
+    if (!confirm("Open " + (host || "this link") + "?")) event.preventDefault();
+  }
   return (
     <>
       <div className="banner compact">
         <Scene country={t.country} />
         <button className="back" onClick={() => show(true)}>
-          {t.title} <MoreHorizontal />
+          <span>{t.title}</span> <MoreHorizontal />
         </button>
-        <h1>{places ? "Places" : title}</h1>
+        <h1 className={!places && title.length > 24 ? "long" : ""}>
+          {places ? "Places" : title}
+        </h1>
         <strong>
           {t.date && dateLabel(dayAt(t.date, d - 1)) + " · "}Day {d} of{" "}
           {days(t)}
@@ -437,6 +511,7 @@ function Planner({
                   <div className="actions">
                     <a
                       href={link(next)}
+                      onClick={(e) => check(e, next)}
                       target="_blank"
                       rel="noreferrer"
                       className="primary"
@@ -513,6 +588,14 @@ function Planner({
                   {stored && (
                     <button
                       onClick={async () => {
+                        if (
+                          !confirm(
+                            "Delete the ticket for " +
+                              next?.title +
+                              " from this device? It is not synced or backed up here.",
+                          )
+                        )
+                          return;
                         await (await db).delete("files", key);
                         file(undefined);
                       }}
@@ -528,7 +611,11 @@ function Planner({
                   </button>
                 </>
               ) : (
-                <h2>Free time</h2>
+                <h2>
+                  {!sample && current(t) < 1 && t.date
+                    ? "Starts " + dateLabel(t.date)
+                    : "Free time"}
+                </h2>
               )}
               <hr />
               <h2>Later today</h2>
@@ -554,6 +641,7 @@ function Planner({
                           el.parentElement!.scrollLeft =
                             el.offsetLeft - el.parentElement!.clientWidth / 2;
                       }}
+                      aria-pressed={d === i + 1}
                       className={
                         (d === i + 1 ? "sel" : "") +
                         (over === "day:" + (i + 1) ? " over" : "")
@@ -613,7 +701,7 @@ function Planner({
                     </button>
                   )}
                   <button
-                    aria-label={i.done ? "Restore" : "Complete"}
+                    aria-label={(i.done ? "Restore " : "Complete ") + i.title}
                     onClick={() => item({ ...i, done: !i.done })}
                     className={i.done ? "tick checked" : "tick"}
                   >
@@ -628,8 +716,9 @@ function Planner({
                     </small>
                   </button>
                   <a
-                    aria-label="Directions"
+                    aria-label={"Directions to " + i.title}
                     href={link(i)}
+                    onClick={(e) => check(e, i)}
                     target="_blank"
                     rel="noreferrer"
                   >
@@ -643,16 +732,19 @@ function Planner({
               </button>
             </>
           )}
-          {undo && (
-            <button
-              onClick={() => {
-                save(undo);
-                remember(undefined);
-              }}
-            >
-              <Undo2 />
-              Undo
-            </button>
+          {undo && same(undo.after, t) && (
+            <div className="undoBar">
+              <span>{undo.label}</span>
+              <button
+                onClick={() => {
+                  save(undo.before);
+                  remember(undefined);
+                }}
+              >
+                <Undo2 />
+                Undo
+              </button>
+            </div>
           )}
         </section>
         <RouteMap
@@ -677,7 +769,7 @@ function Planner({
               let f = new FormData(e.currentTarget);
               item({
                 ...edit,
-                title: String(f.get("title")),
+                title: String(f.get("title")).trim(),
                 address: String(f.get("address")),
                 day: Number(f.get("day")),
                 time: String(f.get("time")),
@@ -691,6 +783,9 @@ function Planner({
               <input
                 name="title"
                 defaultValue={edit.title}
+                data-autofocus={edit.title ? undefined : true}
+                pattern=".*\S.*"
+                title="Enter a title"
                 required
                 maxLength={160}
               />
@@ -773,7 +868,7 @@ function Planner({
                 return;
               save({
                 ...t,
-                title: String(f.get("title")),
+                title: String(f.get("title")).trim(),
                 date: String(f.get("date")),
                 zone: String(f.get("zone")),
               });
@@ -782,11 +877,23 @@ function Planner({
           >
             <label>
               Trip name
-              <input required name="title" defaultValue={t.title} />
+              <input
+                required
+                pattern=".*\S.*"
+                title="Enter a name"
+                maxLength={90}
+                name="title"
+                defaultValue={t.title}
+              />
             </label>
             <label>
               Start date
-              <input type="date" name="date" defaultValue={t.date} />
+              <input
+                type="date"
+                name="date"
+                max="9999-12-31"
+                defaultValue={t.date}
+              />
             </label>
             <Zone zone={t.zone} />
             <button className="primary">Save changes</button>
@@ -807,7 +914,7 @@ function Planner({
           <Replan
             trip={t}
             apply={(v) => {
-              save(v);
+              save(v, "Trip length changed");
               set(Math.min(d, days(v)));
               show(false);
               toast("Trip length changed. Undo is below the plan.");

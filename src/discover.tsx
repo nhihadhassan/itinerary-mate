@@ -1,4 +1,4 @@
-import { useState, useRef } from "react";
+import { useState, useRef, useEffect } from "react";
 import {
   Link,
   useNavigate,
@@ -38,6 +38,7 @@ import {
   adjust,
   createTrip,
   dayList,
+  dateLabel,
   type Route,
   normalize,
 } from "./domain";
@@ -221,7 +222,9 @@ export function Discover({ saved = false }: { saved?: boolean }) {
       (!country || r.country === country) &&
       (!saved || data.saved.includes(r.id)),
   );
-  const [q, type] = useState(f.value("q"));
+  const query = f.value("q");
+  const [q, type] = useState(query);
+  useEffect(() => type(query), [query]);
   const dest = (c: string) => "/destinations/" + c.toLowerCase();
   function search() {
     const hit = countries.find((c) => normalize(c) === normalize(q));
@@ -262,7 +265,7 @@ export function Discover({ saved = false }: { saved?: boolean }) {
               <Search />
               <input
                 aria-label="Search destinations or trips"
-                placeholder="Search destinations or trips"
+                placeholder="Search trips"
                 value={q}
                 onChange={(e) => type(e.target.value)}
               />
@@ -291,6 +294,7 @@ export function Discover({ saved = false }: { saved?: boolean }) {
                     className={
                       f.value("duration") === (i ? v : "") ? "sel" : ""
                     }
+                    aria-pressed={f.value("duration") === (i ? v : "")}
                     onClick={() => f.change("duration", i ? v : "")}
                   >
                     {v}
@@ -322,7 +326,8 @@ export function Discover({ saved = false }: { saved?: boolean }) {
         {f.active && (
           <div className="row">
             <b>
-              {list.length} trips {f.value("q") && "for “" + f.value("q") + "”"}
+              {list.length} {list.length === 1 ? "trip" : "trips"}{" "}
+              {f.value("q") && "for “" + f.value("q") + "”"}
             </b>
             <span onClick={() => type("")}>{f.clear}</span>
           </div>
@@ -415,7 +420,7 @@ export function Surprise() {
         <h1>{r.title}</h1>
         <p>
           {days(r)} days · {r.style} ·{" "}
-          {r.id === "slovenia" ? "By car" : "Explore"}
+          {r.id === "slovenia" ? "By car" : r.style}
         </p>
         <div className="journey">
           {r.stops.map((s, i) => (
@@ -455,6 +460,7 @@ export function Preview() {
     return (
       <main>
         <Back to="/" label="Explore" />
+        <h1>Route not found</h1>
       </main>
     );
   return (
@@ -473,10 +479,18 @@ export function Preview() {
       <div className="split">
         <section>
           <div className="tabs">
-            <button className={!day ? "sel" : ""} onClick={() => set(false)}>
+            <button
+              className={!day ? "sel" : ""}
+              aria-pressed={!day}
+              onClick={() => set(false)}
+            >
               Route
             </button>
-            <button className={day ? "sel" : ""} onClick={() => set(true)}>
+            <button
+              className={day ? "sel" : ""}
+              aria-pressed={day}
+              onClick={() => set(true)}
+            >
               Day by day
             </button>
           </div>
@@ -537,6 +551,7 @@ export function Customize() {
     return (
       <main>
         <Back to="/" label="Explore" />
+        <h1>Route not found</h1>
       </main>
     );
   const stops = adjust(
@@ -556,6 +571,8 @@ export function Customize() {
     <button
       key={i}
       className="row stop"
+      aria-pressed={locks.includes(i)}
+      aria-label={"Lock " + s.name + ", " + s.nights + " nights"}
       onClick={() =>
         lock(locks.includes(i) ? locks.filter((v) => v !== i) : [...locks, i])
       }
@@ -581,7 +598,7 @@ export function Customize() {
         <h2>When?</h2>
         <label className="outline date">
           <Calendar />
-          {date || "Dates flexible"}
+          {date ? dateLabel(date) : "Dates flexible"}
           <input
             type="date"
             aria-label="Start date"
@@ -615,6 +632,7 @@ export function Customize() {
             <button
               key={v}
               className={v === pace ? "primary" : ""}
+              aria-pressed={v === pace}
               onClick={() => set(v)}
             >
               {v}
@@ -668,7 +686,7 @@ export function Customize() {
       {review && t && (
         <Sheet title="Review changes" close={() => show(false)}>
           <p>
-            {length} days · {pace} · {date || "Flexible dates"}
+            {length} days · {pace} · {date ? dateLabel(date) : "Flexible dates"}
           </p>
           {changes}
           <p>Unscheduled ideas</p>
@@ -689,7 +707,8 @@ export function AI() {
   const [text, set] = useState(
       "A slow week in Portugal by train. Give me time for street photography, bakeries and sunsets.",
     ),
-    [id, change] = useState("lisbon");
+    [id, change] = useState("lisbon"),
+    [matched, match] = useState(true);
   const r = chosen(id)!;
   function suggest(again = false) {
     const q = normalize(text),
@@ -698,11 +717,13 @@ export function AI() {
           q.includes(normalize(r.country)) ||
           r.stops.some((s) => q.includes(normalize(s.name))),
       );
-    const pool = hits.length ? hits : routes;
+    // "Another" must be able to leave a single match behind.
+    const pool = hits.length > (again ? 1 : 0) ? hits : routes;
     const n = Number(q.match(/(\d+) days?/)?.[1] || 7);
     const ranked = [...pool].sort(
       (a, b) => Math.abs(days(a) - n) - Math.abs(days(b) - n),
     );
+    match(hits.length > 0);
     change(ranked[again ? (ranked.indexOf(r) + 1) % ranked.length : 0].id);
   }
   return (
@@ -733,12 +754,15 @@ export function AI() {
           <Art country={r.country} />
         </div>
         <div>
-          <b className="blue">Curated match · {days(r)} days</b>
+          <b className="blue" role="status">
+            {matched ? "Curated match" : "No match for that. A suggestion"} ·{" "}
+            {days(r)} days
+          </b>
           <h1>{r.title}</h1>
           {r.stops.map((s, i) => (
             <div key={i} className="row stop">
               <strong>{s.name}</strong>
-              {s.nights} nights
+              {s.nights} night{s.nights === 1 ? "" : "s"}
             </div>
           ))}
           <Link className="primary" to={"/routes/" + r.id}>
