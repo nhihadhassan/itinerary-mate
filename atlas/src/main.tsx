@@ -1,5 +1,12 @@
 import { createRoot } from "react-dom/client";
-import { useEffect, useState, useRef } from "react";
+import {
+  Component,
+  useEffect,
+  useLayoutEffect,
+  useState,
+  useRef,
+  type ReactNode,
+} from "react";
 import {
   BrowserRouter,
   Routes,
@@ -24,8 +31,8 @@ import {
 } from "lucide-react";
 import { Discover, Surprise, AI, Preview, Customize } from "./discover";
 import { Trips, Plan, NewTrip } from "./plan";
-import { empty, read, write, download, type State } from "./store";
-import { C, Sheet, useAtlas } from "./context";
+import { empty, read, commit, download, type State } from "./store";
+import { C, Sheet, useAtlas, type Change } from "./context";
 import { Import } from "./restore";
 import { Privacy } from "./privacy";
 import "./style.css";
@@ -158,6 +165,49 @@ function Header({ cloud }: { cloud: ReturnType<typeof useSync> }) {
     </>
   );
 }
+class Crash extends Component<{ children: ReactNode }, { failed: boolean }> {
+  state = { failed: false };
+  static getDerivedStateFromError() {
+    return { failed: true };
+  }
+  render() {
+    if (!this.state.failed) return this.props.children;
+    return (
+      <main>
+        <h1>Atlas hit a problem</h1>
+        <p>Your plans are still on this device.</p>
+        <button className="primary" onClick={() => location.assign("/")}>
+          Reload
+        </button>
+        <button
+          className="outline"
+          onClick={() =>
+            void read("local").then((s) =>
+              download("atlas", { version: 1, ...s }),
+            )
+          }
+        >
+          Export my plans
+        </button>
+      </main>
+    );
+  }
+}
+// A popover sits in the top layer, so it shows above an open dialog.
+function Toast({ text }: { text: string }) {
+  const ref = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const el = ref.current!;
+    if (!el.showPopover) return;
+    if (el.matches(":popover-open")) el.hidePopover();
+    if (text) el.showPopover();
+  }, [text]);
+  return (
+    <div className="toast" role="status" popover="manual" ref={ref}>
+      {text}
+    </div>
+  );
+}
 function App() {
   const [data, set] = useState<State>(),
     [msg, toast] = useState(""),
@@ -177,25 +227,63 @@ function App() {
   }, []);
   useEffect(() => {
     window.scrollTo(0, 0);
-    document.title = "Atlas · " + (loc.pathname.split("/")[1] || "Explore");
+    const part = loc.pathname.split("/")[1];
+    document.title =
+      "Atlas · " +
+      ((
+        {
+          trips: "My trips",
+          routes: "Route",
+          destinations: "Destinations",
+          customize: "Customize",
+          plan: "Plan with AI",
+          saved: "Saved",
+          surprise: "Surprise me",
+        } as Record<string, string>
+      )[part] || "Explore");
   }, [loc.pathname]);
   useEffect(() => {
     const t = setTimeout(() => toast(""), 3200);
     return () => clearTimeout(t);
   }, [msg]);
-  function update(change: Partial<State>) {
-    const next = { ...current.current, ...change };
+  const channel = useRef<BroadcastChannel>(null);
+  useEffect(() => {
+    if (!("BroadcastChannel" in window)) return;
+    const c = new BroadcastChannel("atlas");
+    channel.current = c;
+    c.onmessage = () => {
+      const seen = current.current;
+      void read("local").then((s) => {
+        // A change made here meanwhile is merged by its own save.
+        if (current.current !== seen) return;
+        current.current = s;
+        set(s);
+      });
+    };
+    return () => c.close();
+  }, []);
+  function update(change: Change) {
+    const base = current.current;
+    const next = {
+      ...base,
+      ...(typeof change === "function" ? change(base) : change),
+    };
     current.current = next;
+    set(next);
     report("Saving…");
-    write("local", next)
-      .then(() => {
+    // Lets tests wait until the change is really on disk.
+    document.documentElement.dataset.saving = "true";
+    commit("local", base, next)
+      .then((stored) => {
+        channel.current?.postMessage("saved");
         if (current.current === next) {
-          set(next);
+          current.current = stored;
+          set(stored);
           report("On this device");
+          delete document.documentElement.dataset.saving;
         }
       })
       .catch(() => {
-        set(current.current);
         report("Unsaved · Export now");
         toast("Storage full. Export your plans from Profile.");
       });
@@ -215,6 +303,7 @@ function App() {
     (s) => {
       current.current = s;
       set(s);
+      channel.current?.postMessage("saved");
     },
     toast,
   );
@@ -247,13 +336,18 @@ function App() {
         <Route path="/plan/new" element={<AI />} />
         <Route path="/trips" element={<Trips />} />
         <Route path="/trips/new" element={<NewTrip />} />
-        <Route path="/trips/:id/:view?" element={<Plan key={loc.pathname} />} />
+        <Route
+          path="/trips/:id/:view?"
+          element={<Plan key={loc.pathname.split("/")[2]} />}
+        />
         <Route
           path="*"
           element={
             <main>
               <h1>Page not found</h1>
-              <Link to="/">Explore</Link>
+              <Link to="/" className="blue">
+                Explore
+              </Link>
             </main>
           }
         />
@@ -263,11 +357,7 @@ function App() {
           <a href="/privacy">Privacy policy</a>
         </footer>
       )}
-      {msg && (
-        <div className="toast" role="status">
-          {msg}
-        </div>
-      )}
+      <Toast text={msg} />
     </C.Provider>
   );
 }
@@ -283,13 +373,37 @@ createRoot(document.getElementById("root")!).render(
       }
       telemetry={false}
     >
-      <BrowserRouter>
-        <App />
-      </BrowserRouter>
+      <Crash>
+        <BrowserRouter>
+          <App />
+        </BrowserRouter>
+      </Crash>
     </ClerkProvider>
   ),
 );
 if (import.meta.env.PROD && "serviceWorker" in navigator)
-  window.addEventListener("load", () =>
-    navigator.serviceWorker.register("/sw.js"),
-  );
+  window.addEventListener("load", () => void register());
+// A new version waits until the person asks for it, so nothing reloads mid-edit.
+async function register() {
+  const registration = await navigator.serviceWorker.register("/sw.js");
+  const offer = () => {
+    const next = registration.waiting;
+    if (!next || !navigator.serviceWorker.controller) return;
+    if (document.querySelector(".updateBar")) return;
+    const bar = document.createElement("button");
+    bar.className = "updateBar";
+    bar.textContent = "New version ready · Reload";
+    bar.onclick = () => {
+      navigator.serviceWorker.addEventListener("controllerchange", () =>
+        location.reload(),
+      );
+      next.postMessage("update");
+    };
+    document.body.append(bar);
+  };
+  offer();
+  registration.addEventListener("updatefound", () => {
+    const worker = registration.installing;
+    worker?.addEventListener("statechange", offer);
+  });
+}

@@ -186,7 +186,12 @@ export function useSync(
   return {
     session,
     offlineReady,
-    label: session && !userId ? "Signed out · Saved here" : label,
+    label:
+      session && !userId
+        ? isLoaded
+          ? "Signed out · Saved here"
+          : "Offline · Saved here"
+        : label,
     busy,
     ready,
     sync,

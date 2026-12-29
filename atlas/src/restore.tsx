@@ -1,15 +1,16 @@
 import { useAtlas } from "./context";
 import { useState } from "react";
 import { parseImport, reconciliation, type Check } from "./transfer";
+type Last = { ids: string[]; saved: string[]; archive?: string };
+// Kept outside the component so Undo is still there after Profile closes.
+let last: Last | undefined;
 export function Import() {
   const { data, update, toast } = useAtlas(),
     [result, set] = useState<ReturnType<typeof parseImport>>();
   const [checks, check] = useState<Check[]>([]);
-  const [undo, remember] = useState<{
-    ids: string[];
-    saved: string[];
-    archive?: string;
-  }>();
+  const [undo, set_] = useState(last);
+  const remember = (v?: Last) => set_((last = v));
+  const [error, fail] = useState("");
   return (
     <>
       <label className="outline date">
@@ -20,19 +21,22 @@ export function Import() {
           onChange={async (e) => {
             const file = e.target.files?.[0];
             if (!file) return;
+            e.target.value = "";
             set(undefined);
             check([]);
+            fail("");
             try {
               if (file.size > 12000000) throw Error();
               const raw = await file.text();
               set(parseImport(raw));
               check(reconciliation(raw));
             } catch {
-              toast("Invalid or unsupported backup");
+              fail("Invalid or unsupported backup");
             }
           }}
         />
       </label>
+      {error && <p role="alert">{error}</p>}
       {undo && (
         <button
           onClick={() => {
@@ -53,8 +57,8 @@ export function Import() {
       {result && (
         <>
           <p>
-            {result.trips.length} plans ·{" "}
-            {result.trips.reduce((n, t) => n + t.items.length, 0)} entries.
+            {result.trips.length} {result.trips.length === 1 ? "plan" : "plans"}{" "}
+            · {result.trips.reduce((n, t) => n + t.items.length, 0)} entries.
             Existing plans will be kept.{" "}
             {
               result.trips.filter((t) => data.trips.some((v) => v.id === t.id))
@@ -93,7 +97,7 @@ export function Import() {
                 data.archive &&
                 result.archive !== data.archive
               ) {
-                toast(
+                fail(
                   "Different archive already present. Export before reconciling.",
                 );
                 return;
@@ -112,7 +116,11 @@ export function Import() {
                 archive: result.archive || data.archive,
               });
               set(undefined);
-              toast(added.length + " plans added");
+              toast(
+                added.length +
+                  (added.length === 1 ? " plan" : " plans") +
+                  " added",
+              );
             }}
           >
             Import missing trips

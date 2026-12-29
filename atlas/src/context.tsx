@@ -1,10 +1,11 @@
-import { createContext, useContext, useRef, useEffect } from "react";
+import { createContext, useContext, useRef, useLayoutEffect } from "react";
 import { ArrowLeft, X } from "lucide-react";
 import { Link } from "react-router-dom";
 import type { State } from "./store";
+export type Change = Partial<State> | ((latest: State) => Partial<State>);
 type Context = {
   data: State;
-  update: (change: Partial<State>) => void;
+  update: (change: Change) => void;
   toast: (t: string) => void;
   status: string;
 };
@@ -28,24 +29,45 @@ export function Sheet({
   children: React.ReactNode;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
-  useEffect(() => {
+  const edited = useRef(false);
+  const leave = useRef(close);
+  leave.current = close;
+  useLayoutEffect(() => {
     const el = ref.current!;
+    const from = document.activeElement as HTMLElement | null;
     el.showModal();
-    return () => el.close();
+    el.querySelector<HTMLElement>("[data-autofocus]")?.focus();
+    const back = () => leave.current();
+    window.addEventListener("popstate", back);
+    return () => {
+      window.removeEventListener("popstate", back);
+      el.close();
+      if (from?.isConnected) from.focus();
+    };
   }, []);
+  const dismiss = () => {
+    if (!edited.current || confirm("Discard your changes?")) close();
+  };
   return (
     <dialog
       ref={ref}
-      onCancel={close}
+      onCancel={(e) => {
+        e.preventDefault();
+        dismiss();
+      }}
+      onInput={(e) => {
+        if ((e.target as HTMLElement).closest("form")) edited.current = true;
+      }}
       aria-label={title}
       onClick={(e) => {
-        if (e.target === ref.current) close();
+        // A stray tap outside must not throw away typing.
+        if (e.target === ref.current && !edited.current) close();
       }}
     >
       <section>
         <div className="row">
           <h2>{title}</h2>
-          <button aria-label="Close" onClick={close}>
+          <button aria-label="Close" onClick={dismiss}>
             <X />
           </button>
         </div>

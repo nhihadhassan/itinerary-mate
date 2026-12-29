@@ -7,7 +7,16 @@ type Remote = {
   body: Trip;
   id: string;
   permission: "owner" | "editor" | "viewer";
+  broken?: boolean;
 };
+function readable(body: Trip) {
+  try {
+    parseImport(JSON.stringify({ version: 1, trips: [body], saved: [] }));
+    return true;
+  } catch {
+    return false;
+  }
+}
 export function Sharing({
   subject: userId,
   call: rpc,
@@ -31,14 +40,8 @@ export function Sharing({
     try {
       const msg = await task();
       const next: Remote[] = await rpc("list");
-      parseImport(
-        JSON.stringify({
-          version: 1,
-          trips: next.map((r) => r.body),
-          saved: [],
-        }),
-      );
-      set(next);
+      // One broken plan must not hide the others, or the button that revokes it.
+      set(next.map((r) => ({ ...r, broken: !readable(r.body) })));
       show(true);
       say(msg);
     } catch {
@@ -73,13 +76,13 @@ export function Sharing({
       });
       if (result.conflict)
         return "Cloud changed. Download a separate copy to compare before replacing anything.";
-      update({
-        trips: data.trips.map((v) =>
+      update((latest) => ({
+        trips: latest.trips.map((v) =>
           v.id === t.id
             ? { ...v, sync: { user: userId!, revision: result.revision } }
             : v,
         ),
-      });
+      }));
       return "Uploaded revision " + result.revision;
     });
   }
@@ -97,8 +100,37 @@ export function Sharing({
       sync: copy ? undefined : { user: userId!, revision: row.revision },
       title: row.body.title + (copy ? " (copy)" : ""),
     };
-    update({ trips: [next, ...data.trips] });
+    update((latest) => ({ trips: [next, ...latest.trips] }));
     say("Saved on this device.");
+  }
+  // The way out of a conflict: take the cloud version and keep mine beside it.
+  function replace(row: Remote) {
+    if (
+      !confirm(
+        "Replace your copy with the cloud version? Yours is kept as a separate trip.",
+      )
+    )
+      return;
+    update((latest) => {
+      const mine = latest.trips.find((t) => t.id === row.id);
+      return {
+        trips: [
+          { ...row.body, sync: { user: userId!, revision: row.revision } },
+          ...(mine
+            ? [
+                {
+                  ...mine,
+                  id: uid(),
+                  sync: undefined,
+                  title: mine.title + " (my copy)",
+                },
+              ]
+            : []),
+          ...latest.trips.filter((t) => t.id !== row.id),
+        ],
+      };
+    });
+    say("Updated from the cloud.");
   }
   return (
     <details>
@@ -119,10 +151,11 @@ export function Sharing({
           >
             <option value="">Choose trip</option>
             {rows
-              .filter((r) => !r.body.deleted)
+              .filter((r) => !r.body?.deleted)
               .map((r) => (
                 <option key={r.id} value={r.id}>
-                  {r.body.title} · cloud v{r.revision}
+                  {r.broken ? "Unreadable plan" : r.body.title} · cloud v
+                  {r.revision}
                 </option>
               ))}
             {data.trips
@@ -138,11 +171,16 @@ export function Sharing({
                 </option>
               ))}
           </select>
-          {local && remote?.permission !== "viewer" && (
+          {local && !remote?.broken && remote?.permission !== "viewer" && (
             <button onClick={() => push(local)}>Publish shared copy</button>
           )}
-          {remote && (
+          {remote && !remote.broken && (
             <button onClick={() => pull(remote)}>Save cloud copy</button>
+          )}
+          {remote && !remote.broken && local && (
+            <button onClick={() => replace(remote)}>
+              Replace mine with cloud
+            </button>
           )}
           {remote?.permission === "owner" && (
             <>

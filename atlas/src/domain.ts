@@ -273,10 +273,22 @@ export const routes = [
 ];
 export const days = (r: Route) => r.stops.reduce((n, s) => n + s.nights, 1);
 export const uid = () => crypto.randomUUID();
+// Only a real calendar day written as YYYY-MM-DD. Anything else breaks date math.
+export const isDate = (d: unknown): d is string =>
+  typeof d === "string" &&
+  /^\d{4}-\d{2}-\d{2}$/.test(d) &&
+  Number.isFinite(Date.parse(d + "T12:00:00Z")) &&
+  new Date(d + "T12:00:00Z").toISOString().startsWith(d);
+export const cleanDate = (d: unknown) => {
+  const head = typeof d === "string" ? d.slice(0, 10) : "";
+  return isDate(head) ? head : "";
+};
 export const dayAt = (date: string, offset: number) =>
-  new Date(Date.parse(date + "T12:00:00Z") + offset * 86400000)
-    .toISOString()
-    .slice(0, 10);
+  isDate(date)
+    ? new Date(Date.parse(date + "T12:00:00Z") + offset * 86400000)
+        .toISOString()
+        .slice(0, 10)
+    : "";
 export function today(zone: string, now = new Date()) {
   return new Intl.DateTimeFormat("sv-SE", {
     timeZone: zone,
@@ -286,11 +298,12 @@ export function today(zone: string, now = new Date()) {
   }).format(now);
 }
 export function current(t: Trip, now?: Date) {
-  return t.date
+  return isDate(t.date)
     ? 1 + (Date.parse(today(t.zone, now)) - Date.parse(t.date)) / 86400000
     : 0;
 }
 export function dateLabel(d: string) {
+  if (!isDate(d)) return "";
   return new Date(d + "T12:00Z").toLocaleDateString("en-US", {
     timeZone: "UTC",
     month: "short",

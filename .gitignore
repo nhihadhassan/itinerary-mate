@@ -33,3 +33,4 @@ test-results/
 # Private trip source documents
 docs/June 2026 e-statement.pdf
 docs/Trip to Portugal – Wanderlog.pdf
+scripts/sensitive-tokens.local.txt
