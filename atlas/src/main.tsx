@@ -247,19 +247,22 @@ function App() {
     return () => clearTimeout(t);
   }, [msg]);
   const channel = useRef<BroadcastChannel>(null);
+  // Picks up what sync or another tab wrote to disk.
+  function reload() {
+    if (document.documentElement.dataset.saving) return;
+    const seen = current.current;
+    void read("local").then((s) => {
+      // A change made here meanwhile is merged by its own save.
+      if (current.current !== seen) return;
+      current.current = s;
+      set(s);
+    });
+  }
   useEffect(() => {
     if (!("BroadcastChannel" in window)) return;
     const c = new BroadcastChannel("atlas");
     channel.current = c;
-    c.onmessage = () => {
-      const seen = current.current;
-      void read("local").then((s) => {
-        // A change made here meanwhile is merged by its own save.
-        if (current.current !== seen) return;
-        current.current = s;
-        set(s);
-      });
-    };
+    c.onmessage = reload;
     return () => c.close();
   }, []);
   function update(change: Change) {
@@ -300,9 +303,8 @@ function App() {
   const cloud = useSync(
     data,
     status,
-    (s) => {
-      current.current = s;
-      set(s);
+    () => {
+      reload();
       channel.current?.postMessage("saved");
     },
     toast,
