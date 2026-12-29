@@ -19,7 +19,7 @@ Written 29 December 2026. **Steps 0 and 2 are done. Steps 1, 3 and most of 4 are
 - [x] Add `CLAUDE.md` at the root: Atlas in `atlas/` is the only product; never audit or change the old app; live site is atlas.nhihadhassan.ca.
 - [x] Put the same notice at the top of `README.md`.
 - [x] Point `.claude/launch.json` at Atlas (local file, not in Git).
-- [x] Close pull request 7 (old-site audit) without merging. Read its list first: some findings may apply to Atlas and should be re-checked there, not copied.
+- Pull request 7 (old-site audit) was merged on 29 December, after the tag, and was not deployed. Its changes are only in Git history (commit 87cf64d). Its findings still need re-checking in Atlas.
 
 ## Step 1 · Protect your data (owner)
 
