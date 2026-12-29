@@ -73,6 +73,8 @@ export interface TripActivity {
   routeLegEstimate?: string;
   isRouteEstimate?: boolean;
   branch?: string;
+  /** Set once the traveller edits a card, so reloads keep their version. */
+  userEditedAt?: string;
 }
 
 export interface TripFlight {
@@ -218,4 +220,6 @@ export interface Trip {
   attachments: TripAttachment[];
   notes: string;
   actuals?: TripActuals;
+  /** Built-in cards the traveller removed. */
+  deletedActivityIds?: string[];
 }

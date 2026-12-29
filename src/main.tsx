@@ -2,6 +2,7 @@ import React from "react";
 import ReactDOM from "react-dom/client";
 import { BrowserRouter, useLocation, useNavigate } from "react-router-dom";
 import App from "./App";
+import ErrorBoundary from "./ErrorBoundary";
 import NotFoundPage from "./NotFoundPage";
 import { metadataForRoute } from "./metadata";
 import { applyMetadata } from "./metadataClient";
@@ -37,11 +38,21 @@ function AppRouter() {
 
 ReactDOM.createRoot(document.getElementById("root")!).render(
   <React.StrictMode>
-    <BrowserRouter>
-      <AppRouter />
-    </BrowserRouter>
+    <ErrorBoundary>
+      <BrowserRouter>
+        <AppRouter />
+      </BrowserRouter>
+    </ErrorBoundary>
   </React.StrictMode>,
 );
+
+// A redeploy removes the old lazy-loaded files; reload once to pick up the new ones.
+window.addEventListener("vite:preloadError", (event) => {
+  if (!navigator.onLine || sessionStorage.getItem("itinerary-mate-chunk-reload")) return;
+  sessionStorage.setItem("itinerary-mate-chunk-reload", "1");
+  event.preventDefault();
+  window.location.reload();
+});
 
 if ("serviceWorker" in navigator && import.meta.env.PROD) {
   window.addEventListener("load", () => {
