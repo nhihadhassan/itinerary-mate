@@ -27,6 +27,7 @@ import { Trips, Plan, NewTrip } from "./plan";
 import { empty, read, write, download, type State } from "./store";
 import { C, Sheet, useAtlas } from "./context";
 import { Import } from "./restore";
+import { Privacy } from "./privacy";
 import "./style.css";
 import { ClerkProvider, useClerk } from "@clerk/react";
 import { CloudPanel, useSync } from "./cloud";
@@ -147,6 +148,7 @@ function Header({ cloud }: { cloud: ReturnType<typeof useSync> }) {
           <Link to="/trips/sample/today" onClick={() => show(false)}>
             Preview a travel day
           </Link>
+          <a href="/privacy">Privacy policy</a>
           <p className="muted">
             Illustrated pilot · Sample itineraries and generated imagery. Verify
             travel details before booking. Ticket files stay on this device.
@@ -256,6 +258,11 @@ function App() {
           }
         />
       </Routes>
+      {loc.pathname === "/" && (
+        <footer className="siteFooter">
+          <a href="/privacy">Privacy policy</a>
+        </footer>
+      )}
       {msg && (
         <div className="toast" role="status">
           {msg}
@@ -265,18 +272,22 @@ function App() {
   );
 }
 createRoot(document.getElementById("root")!).render(
-  <ClerkProvider
-    publishableKey={
-      import.meta.env.PROD
-        ? "pk_live_Y2xlcmsuYXRsYXMubmhpaGFkaGFzc2FuLmNhJA"
-        : "pk_test_bm90ZWQtaWJleC02Njc5LmNsZXJrLmFjY291bnRzLmRldiQ"
-    }
-    telemetry={false}
-  >
-    <BrowserRouter>
-      <App />
-    </BrowserRouter>
-  </ClerkProvider>,
+  location.pathname.replace(/\/$/, "") === "/privacy" ? (
+    <Privacy />
+  ) : (
+    <ClerkProvider
+      publishableKey={
+        import.meta.env.PROD
+          ? "pk_live_Y2xlcmsuYXRsYXMubmhpaGFkaGFzc2FuLmNhJA"
+          : "pk_test_bm90ZWQtaWJleC02Njc5LmNsZXJrLmFjY291bnRzLmRldiQ"
+      }
+      telemetry={false}
+    >
+      <BrowserRouter>
+        <App />
+      </BrowserRouter>
+    </ClerkProvider>
+  ),
 );
 if (import.meta.env.PROD && "serviceWorker" in navigator)
   window.addEventListener("load", () =>

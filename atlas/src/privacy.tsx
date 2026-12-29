@@ -1,0 +1,109 @@
+import { useEffect } from "react";
+
+// Rendered without Clerk or local storage, so anyone can read it signed out.
+// Keep it in step with cloud.tsx, sharing.tsx, store.ts and supabase/.
+const contact = "nhihad.hassan@gmail.com";
+
+export function Privacy() {
+  useEffect(() => {
+    document.title = "Atlas · Privacy";
+  }, []);
+  return (
+    <main className="legal">
+      <a href="/">← Back to Atlas</a>
+      <h1>Privacy policy</h1>
+      <p className="muted">Effective December 29, 2026</p>
+      <p>
+        Atlas is a small, personal trip planner run by Nhihad Hassan for
+        themself and invited friends. This page says what it keeps, where it
+        goes and how to remove it. Questions or requests:{" "}
+        <a href={"mailto:" + contact}>{contact}</a>.
+      </p>
+
+      <h2>Without signing in</h2>
+      <p>
+        You can browse and plan without an account. Your trips, saved routes,
+        notes, addresses, imported backups and theme choice are stored in your
+        browser on your device. Atlas does not upload them.
+      </p>
+      <p>
+        Ticket files you add stay on your device, even when you are signed in.
+        Anyone who can use your browser profile can open what is stored there.
+      </p>
+
+      <h2>Signing in</h2>
+      <p>
+        Accounts are handled by Clerk. You can sign in with email or with
+        Google. Clerk receives your email address and, with Google, your name
+        and profile picture. Clerk also sets cookies to keep you signed in and
+        records technical details such as IP address, device, browser and
+        sign-in times to protect accounts.
+      </p>
+      <p>
+        From Google, Atlas asks only for your basic profile and email address,
+        and uses them only to sign you in. It cannot read your Gmail, Drive,
+        Calendar, contacts or other Google data.
+      </p>
+
+      <h2>Cloud sync</h2>
+      <p>
+        Sync is off until you turn it on for a device. It then uploads your
+        trips and saved routes, including dates, notes, addresses and deleted
+        trips that are still in Recently deleted. They are stored with your
+        account ID in a database hosted by Supabase. Ticket files and original
+        backup files are not uploaded.
+      </p>
+      <p>
+        Synced plans are not end-to-end encrypted. As the person running Atlas,
+        I am technically able to read them. Do not put passwords, passport
+        numbers or payment details in your plans.
+      </p>
+
+      <h2>Sharing</h2>
+      <p>
+        A plan is shared only if you publish a shared copy and invite someone.
+        People you invite can see the whole plan, including notes and addresses,
+        and editors can change it. You can revoke their access, but that cannot
+        remove copies they have already saved. Deleting a trip on your device
+        does not by itself delete its shared copy.
+      </p>
+
+      <h2>Services Atlas relies on</h2>
+      <ul>
+        <li>
+          Vercel hosts the website and receives ordinary web request logs.
+        </li>
+        <li>Clerk handles accounts and sign-in emails.</li>
+        <li>Supabase runs sync and stores synced and shared plans.</li>
+        <li>Google handles Google sign-in if you choose it.</li>
+        <li>
+          If you open a stop’s map link, its address is sent to Google Maps or
+          the site you linked.
+        </li>
+      </ul>
+      <p>
+        These providers may process data outside your country and keep their own
+        logs and backups for a time. Atlas has no ads or analytics trackers, and
+        I do not sell your data or use it to train AI models.
+      </p>
+
+      <h2>Keeping and deleting your data</h2>
+      <p>
+        Data on your device stays until you clear this site’s data in your
+        browser. Signing out does not erase it. You can download your plans from
+        Profile with Export my plans.
+      </p>
+      <p>
+        Cloud data stays until you ask for it to be deleted. Deleting a trip in
+        Atlas only moves it to Recently deleted. To delete your account, synced
+        plans and shared copies, email{" "}
+        <a href={"mailto:" + contact}>{contact}</a> from the address you sign in
+        with. I will delete them within 30 days. Copies in provider backups
+        expire on the provider’s schedule.
+      </p>
+
+      <h2>Changes</h2>
+      <p>If this policy changes, the new version and date will appear here.</p>
+    </main>
+  );
+}

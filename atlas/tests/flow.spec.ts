@@ -130,3 +130,12 @@ test("legacy dry run, undo and restore", async ({ page }) => {
   await page.getByText("Recently deleted", { exact: true }).click();
   await expect(page.getByRole("button", { name: /^Restore / })).toHaveCount(2);
 });
+test("privacy policy opens signed out", async ({ page }) => {
+  await page.goto("/");
+  await page.getByRole("link", { name: "Privacy policy" }).click();
+  await expect(
+    page.getByRole("heading", { name: "Privacy policy" }),
+  ).toBeVisible();
+  await page.reload();
+  await expect(page).toHaveTitle("Atlas · Privacy");
+});

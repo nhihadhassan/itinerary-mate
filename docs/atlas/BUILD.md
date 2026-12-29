@@ -4,7 +4,7 @@
 
 The dedicated Atlas production Clerk instance uses the secondary application setting. Clerk API, account portal and email DNS are scoped to Atlas. The web CNAME points to the Atlas Vercel project. Production access is public for browsing. Cloud sync requires an Atlas session, the production origin and explicit enablement. Only rachel-tracker hosts the private schema and function. Development identities cannot sync here. The migration check found zero cloud libraries at cutover.
 
-Fresh Chromium and mobile WebKit contexts loaded /trips, opened the email login and found signup without Vercel credentials. The inherited development Google connection lacked a production client ID and was disabled. Only enable it with a dedicated Atlas OAuth client.
+Fresh Chromium and mobile WebKit contexts loaded /trips, opened the email login and found signup without Vercel credentials. Google sign-in is enabled with a dedicated Atlas OAuth client in the Google Cloud project `atlas-travel-519215`, and the owner confirmed that it works. The Google app is still in Testing mode, so only listed test users can use it. Publishing it needs the branding links, including the public privacy page at `/privacy`.
 
 Rollback to the earlier holding page if needed. Keep the production-only issuer check in place. Do not promote the development build. The user must sign in on their devices for final verification of email delivery and production sync.
 

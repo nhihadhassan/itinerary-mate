@@ -1653,3 +1653,17 @@ dialog {
   display: block;
   line-height: 1.5;
 }
+.legal {
+  max-width: 42rem;
+  margin: 0 auto;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+.legal h2 {
+  font-size: 1.25rem;
+  margin: 2rem 0 0.5rem;
+}
+.siteFooter {
+  text-align: center;
+  padding: 0 var(--gap) 110px;
+}
