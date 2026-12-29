@@ -5,57 +5,125 @@ export function parseImport(raw: string): {
   archive?: string;
 } {
   const input = JSON.parse(raw);
+  if (!input || typeof input !== "object" || Array.isArray(input))
+    throw Error("Invalid backup");
   if (input.version === 1 && Array.isArray(input.trips)) {
-    if (new Set(input.trips.map((t: Trip) => t.id)).size !== input.trips.length)
-      throw Error();
+    const strings = (v: unknown): v is string[] =>
+      Array.isArray(v) && v.every((x) => typeof x === "string");
+    const known = (value: object, keys: string[]) =>
+      Object.keys(value).every((key) => keys.includes(key));
+    const bool = (v: unknown) => v === undefined || typeof v === "boolean";
+    const count = (v: unknown) =>
+      v === undefined ||
+      (Number.isInteger(v) && Number(v) >= 0 && Number(v) <= 366);
+    const id = (v: unknown) => typeof v === "string" && /^[\w-]+$/.test(v);
+    const zone = (v: unknown) => {
+      if (typeof v !== "string" || !v) throw Error("Invalid timezone");
+      new Intl.DateTimeFormat("en", { timeZone: v });
+    };
+    const unique = (rows: { id: string }[]) =>
+      new Set(rows.map((r) => r.id)).size === rows.length;
+    if (
+      !strings(input.saved) ||
+      (input.archive !== undefined && typeof input.archive !== "string")
+    )
+      throw Error("Invalid backup");
     for (const t of input.trips) {
       if (
-        !Array.isArray(t.interests) ||
-        t.interests.some((i: unknown) => typeof i !== "string") ||
-        typeof t.pace !== "string" ||
-        typeof t.zone !== "string" ||
-        t.id === "sample" ||
-        t.id === "new"
-      )
-        throw Error();
-      if (
-        typeof t.title !== "string" ||
-        typeof t.id !== "string" ||
-        !/^[\w-]+$/.test(t.id) ||
-        !Array.isArray(t.items) ||
+        !t ||
+        typeof t !== "object" ||
+        !known(t, [
+          "id",
+          "title",
+          "country",
+          "style",
+          "season",
+          "zone",
+          "stops",
+          "ideas",
+          "date",
+          "pace",
+          "interests",
+          "items",
+          "photo",
+          "source",
+          "deleted",
+          "sync",
+        ]) ||
+        !id(t.id) ||
+        ["sample", "new"].includes(t.id) ||
+        ![t.title, t.country, t.style, t.season, t.pace, t.date].every(
+          (v) => typeof v === "string",
+        ) ||
+        !strings(t.interests) ||
+        !strings(t.ideas) ||
+        (t.source !== undefined && typeof t.source !== "string") ||
+        !count(t.photo) ||
+        (t.date !== "" && !isDate(t.date)) ||
         !Array.isArray(t.stops) ||
         !t.stops.length ||
+        !Array.isArray(t.items) ||
         !t.stops.every(
           (s: Trip["stops"][number]) =>
+            s &&
+            known(s, ["name", "nights", "locked", "min", "want"]) &&
+            bool(s.locked) &&
+            count(s.min) &&
+            count(s.want) &&
             typeof s.name === "string" &&
             Number.isInteger(s.nights) &&
             s.nights >= 0,
         ) ||
         days(t) > 366 ||
-        typeof t.country !== "string" ||
-        typeof t.date !== "string" ||
-        (t.date !== "" && !isDate(t.date))
+        (t.deleted !== undefined &&
+          (!Number.isFinite(t.deleted) || t.deleted <= 0))
       )
-        throw Error();
-      new Intl.DateTimeFormat("en", { timeZone: t.zone });
-      for (const i of t.items)
+        throw Error("Invalid trip");
+      zone(t.zone);
+      for (const i of t.items) {
         if (
+          !i ||
+          !known(i, [
+            "id",
+            "day",
+            "title",
+            "time",
+            "address",
+            "done",
+            "note",
+            "locked",
+            "zone",
+          ]) ||
+          !bool(i.done) ||
+          !bool(i.locked) ||
+          !id(i.id) ||
+          ![i.title, i.time, i.address].every((v) => typeof v === "string") ||
+          (i.time !== "" && !/^([01]\d|2[0-3]):[0-5]\d$/.test(i.time)) ||
           (i.note != null && typeof i.note !== "string") ||
           !Number.isInteger(i.day) ||
           i.day < 0 ||
-          i.day > days(t) ||
-          ["id", "title", "time", "address"].some(
-            (k) => typeof i[k] !== "string",
-          )
+          i.day > days(t)
         )
-          throw Error();
+          throw Error("Invalid stop");
+        if (i.zone !== undefined) zone(i.zone);
+      }
+      if (!unique(t.items)) throw Error("Duplicate stop IDs");
+      if (
+        t.sync !== undefined &&
+        (!t.sync ||
+          !known(t.sync, ["user", "revision"]) ||
+          typeof t.sync.user !== "string" ||
+          !Number.isSafeInteger(t.sync.revision) ||
+          t.sync.revision < 1)
+      )
+        throw Error("Invalid shared revision");
     }
-    if (
-      !Array.isArray(input.saved) ||
-      input.saved.some((s: unknown) => typeof s !== "string")
-    )
-      throw Error();
-    return input;
+    if (!unique(input.trips)) throw Error("Duplicate trip IDs");
+    return {
+      trips: input.trips,
+      saved: [...new Set<string>(input.saved)],
+      ...(input.archive === undefined ? {} : { archive: input.archive }),
+    };
   }
   const src = input["itinerary-mate-v2"] ?? input;
   let v = typeof src === "string" ? JSON.parse(src) : src;
@@ -113,7 +181,7 @@ export function parseImport(raw: string): {
       title: String(a.title || a.name || "Activity"),
       day: Number(a.day) || 0,
       address: String(a.address || a.city || ""),
-      time: /^\d\d:\d\d$/.test(a.startTime || a.time)
+      time: /^([01]\d|2[0-3]):[0-5]\d$/.test(a.startTime || a.time)
         ? a.startTime || a.time
         : "",
       note: String(a.notes || ""),
@@ -145,7 +213,11 @@ const money = (rows: any[], amount: string) => {
 // Reads totals straight from an original export, to compare with the old app.
 export function reconciliation(raw: string): Check[] {
   const input = JSON.parse(raw);
-  const src = input["itinerary-mate-v2"] ?? input;
+  const legacy =
+    input.version === 1 && typeof input.archive === "string"
+      ? JSON.parse(input.archive)
+      : input;
+  const src = legacy["itinerary-mate-v2"] ?? legacy;
   const v = typeof src === "string" ? JSON.parse(src) : src;
   if (v.version !== 2 || !v.trips) return [];
   return Object.values<any>(v.trips).map((r) => {

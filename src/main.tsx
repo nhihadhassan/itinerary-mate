@@ -31,9 +31,17 @@ import {
 } from "lucide-react";
 import { Discover, Surprise, AI, Preview, Customize } from "./discover";
 import { Trips, Plan, NewTrip } from "./plan";
-import { empty, read, commit, download, type State } from "./store";
+import {
+  empty,
+  read,
+  commit,
+  download,
+  downloadRaw,
+  type State,
+} from "./store";
 import { C, Sheet, useAtlas, type Change } from "./context";
 import { Import } from "./restore";
+import { Tickets } from "./tickets";
 import { Privacy } from "./privacy";
 import "./style.css";
 import { ClerkProvider, useClerk } from "@clerk/react";
@@ -151,7 +159,17 @@ function Header({ cloud }: { cloud: ReturnType<typeof useSync> }) {
           <button onClick={() => download("atlas", { version: 1, ...data })}>
             <Download /> Export my plans
           </button>
+          {data.archive && (
+            <button
+              onClick={() =>
+                downloadRaw("atlas-legacy-original", data.archive!)
+              }
+            >
+              Export original legacy archive
+            </button>
+          )}
           <Import />
+          <Tickets />
           <Link to="/trips/sample/today" onClick={() => show(false)}>
             Preview a travel day
           </Link>
@@ -213,16 +231,17 @@ function App() {
     [msg, toast] = useState(""),
     [status, report] = useState("On this device");
   const current = useRef(empty);
+  const persisted = useRef(empty);
+  const saving = useRef(false);
   const loc = useLocation();
   useEffect(() => {
     read("local")
       .then((s) => {
-        current.current = s;
+        current.current = persisted.current = s;
         set(s);
       })
       .catch(() => {
         report("Storage unavailable");
-        set(empty);
       });
   }, []);
   useEffect(() => {
@@ -254,7 +273,7 @@ function App() {
     void read("local").then((s) => {
       // A change made here meanwhile is merged by its own save.
       if (current.current !== seen) return;
-      current.current = s;
+      current.current = persisted.current = s;
       set(s);
     });
   }
@@ -273,23 +292,36 @@ function App() {
     };
     current.current = next;
     set(next);
+    void flush();
+  }
+  async function flush() {
+    if (saving.current) return;
+    saving.current = true;
     report("Saving…");
-    // Lets tests wait until the change is really on disk.
     document.documentElement.dataset.saving = "true";
-    commit("local", base, next)
-      .then((stored) => {
+    try {
+      while (true) {
+        const next = current.current;
+        const stored = await commit("local", persisted.current, next);
         channel.current?.postMessage("saved");
         if (current.current === next) {
-          current.current = stored;
+          current.current = persisted.current = stored;
           set(stored);
           report("On this device");
           delete document.documentElement.dataset.saving;
+          break;
         }
-      })
-      .catch(() => {
-        report("Unsaved · Export now");
-        toast("Storage full. Export your plans from Profile.");
-      });
+        // Later optimistic edits were made from this requested snapshot.
+        persisted.current = next;
+      }
+    } catch {
+      report("Unsaved · Export now");
+      toast(
+        "Storage unavailable. Retry saving or export your plans from Profile.",
+      );
+    } finally {
+      saving.current = false;
+    }
   }
   useEffect(() => {
     if (status !== "Saving…" && !status.startsWith("Unsaved")) return;
@@ -310,6 +342,8 @@ function App() {
     toast,
   );
   const { signOut } = useClerk();
+  if (cloud.userId && !cloud.ready && status !== "Storage unavailable")
+    return <main>Opening Atlas…</main>;
   if (cloud.session && cloud.userId && cloud.session.subject !== cloud.userId)
     return (
       <main>
@@ -323,11 +357,28 @@ function App() {
         </button>
       </main>
     );
-  if (!data) return <main>Opening Atlas…</main>;
+  if (!data)
+    return (
+      <main>
+        {status === "Storage unavailable" ? (
+          <>
+            <h1>Storage unavailable</h1>
+            <p>Atlas could not read your plans. Retry opening the app.</p>
+            <button onClick={() => location.reload()}>Retry</button>
+          </>
+        ) : (
+          "Opening Atlas…"
+        )}
+      </main>
+    );
   return (
     <C.Provider value={{ data, update, toast, status }}>
       <Header cloud={cloud} />
-      {status.startsWith("Unsaved") && <div role="alert">{status}</div>}
+      {status.startsWith("Unsaved") && (
+        <div role="alert">
+          {status} <button onClick={() => void flush()}>Retry saving</button>
+        </div>
+      )}
       <Routes>
         <Route path="/" element={<Discover />} />
         <Route path="/destinations/:country" element={<Discover />} />
@@ -383,8 +434,14 @@ createRoot(document.getElementById("root")!).render(
     </ClerkProvider>
   ),
 );
-if (import.meta.env.PROD && "serviceWorker" in navigator)
-  window.addEventListener("load", () => void register());
+if (import.meta.env.PROD && "serviceWorker" in navigator) {
+  const start = () =>
+    void register().catch(() => {
+      /* Offline readiness stays unavailable. */
+    });
+  if (document.readyState === "complete") start();
+  else window.addEventListener("load", start, { once: true });
+}
 // A new version waits until the person asks for it, so nothing reloads mid-edit.
 async function register() {
   const registration = await navigator.serviceWorker.register("/sw.js");
@@ -396,6 +453,12 @@ async function register() {
     bar.className = "updateBar";
     bar.textContent = "New version ready · Reload";
     bar.onclick = () => {
+      if (document.documentElement.dataset.saving) {
+        alert(
+          "Finish saving or export your unsaved plans before updating Atlas.",
+        );
+        return;
+      }
       navigator.serviceWorker.addEventListener("controllerchange", () =>
         location.reload(),
       );

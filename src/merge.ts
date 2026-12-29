@@ -55,16 +55,41 @@ export function rebase<T extends Stored>(base: T, next: T, disk: T): T {
     after = byId(next),
     there = byId(disk);
   const changed = (t: Trip) => !same(before.get(t.id), t);
-  const trips = [
-    // New trips keep the place the change gave them.
-    ...next.trips.filter((t) => !there.has(t.id) && changed(t)),
-    ...disk.trips
-      .filter((t) => !before.has(t.id) || after.has(t.id))
-      .map((t) => {
-        const mine = after.get(t.id);
-        return mine && changed(mine) ? mine : t;
-      }),
-  ];
+  const trips = next.trips.filter((t) => !there.has(t.id) && changed(t));
+  const conflicts: Trip[] = [];
+  for (const t of disk.trips) {
+    const original = before.get(t.id),
+      mine = after.get(t.id);
+    if (!mine && original) continue;
+    if (!mine || !changed(mine) || same(mine, t)) {
+      trips.push(t);
+      continue;
+    }
+    const keys = new Set([
+      ...Object.keys(original ?? {}),
+      ...Object.keys(mine),
+      ...Object.keys(t),
+    ]);
+    const merged = { ...t };
+    let conflict = false;
+    for (const key of keys as Set<keyof Trip>) {
+      if (same(mine[key], original?.[key])) continue;
+      if (!same(t[key], original?.[key]) && !same(mine[key], t[key]))
+        conflict = true;
+      Object.assign(merged, { [key]: mine[key] });
+    }
+    if (conflict) {
+      // Retain both versions. The edited trip keeps its ID for local tickets.
+      trips.push(mine);
+      conflicts.push({
+        ...t,
+        id: uid(),
+        sync: undefined,
+        title: t.title + " (other tab copy)",
+      });
+    } else trips.push(merged);
+  }
+  trips.push(...conflicts);
   const saved = [
     ...new Set([
       ...disk.saved.filter(

@@ -227,3 +227,39 @@ test("a bad stored date does not blank the app", async ({ page }) => {
   await page.reload();
   await expect(page.locator("h1").first()).toHaveText("Alberta");
 });
+test("a ticket from a removed stop stays recoverable in Profile", async ({
+  page,
+}) => {
+  await page.goto("/trips/new");
+  await page.getByLabel("Where to?").fill("Ticket test");
+  await page.getByText("Create trip").click();
+  await page.getByText("Add stop").click();
+  await page.getByLabel("Title").fill("Train");
+  await page.getByText("Save stop").click();
+  await saved(page);
+  await page.getByText("Travel day").click();
+  page.once("dialog", (dialog) => dialog.accept());
+  await page
+    .locator("input[type=file]")
+    .setInputFiles({
+      name: "test.pdf",
+      mimeType: "application/pdf",
+      buffer: Buffer.from("%PDF-1.4 synthetic test"),
+    });
+  await expect(page.getByRole("button", { name: "View ticket" })).toBeVisible();
+  await page.getByRole("link", { name: "Plan", exact: true }).click();
+  await page.locator(".what", { hasText: "Train" }).click();
+  await page.getByRole("button", { name: "Remove", exact: true }).click();
+  await saved(page);
+  await page.getByLabel("Account", { exact: true }).click();
+  await page.getByText("Offline tickets", { exact: true }).click();
+  await expect(page.getByText("test.pdf (removed stop)")).toBeVisible();
+  const download = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Download ticket" }).click();
+  expect((await download).suggestedFilename()).toBe("test.pdf");
+  page.once("dialog", (dialog) => dialog.accept());
+  await page.getByRole("button", { name: "Remove ticket" }).click();
+  await expect(
+    page.getByText("No tickets stored on this device."),
+  ).toBeVisible();
+});

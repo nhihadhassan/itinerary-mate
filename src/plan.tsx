@@ -22,7 +22,7 @@ import {
 import { useAtlas, Sheet, Back } from "./context";
 import { Art, Scene } from "./art";
 import { RouteMap } from "./map";
-import { db } from "./store";
+import { db, saveTicket, ticketFile } from "./store";
 import {
   routes,
   createTrip,
@@ -340,7 +340,7 @@ function Planner({
       after: Trip;
       label: string;
     }>(),
-    [stored, file] = useState<Blob>(),
+    [ticket, file] = useState<{ key: string; blob: Blob }>(),
     [selected, select] = useState(0);
   // Undo can shorten the trip below the day that was open.
   const d = Math.min(picked, days(t));
@@ -354,12 +354,15 @@ function Planner({
   const title =
     sample && d === 4 ? "Sacred Valley" : dayList(t)[d - 1] || t.title;
   const key = t.id + "-" + next?.id;
+  const stored = !sample && ticket?.key === key ? ticket.blob : undefined;
   useEffect(() => {
     let alive = true;
     file(undefined);
+    if (sample || !next) return;
     db.then((b) => b.get("files", key))
       .then((v) => {
-        if (alive) file(v);
+        const blob = ticketFile(v);
+        if (alive && blob) file({ key, blob });
       })
       .catch(() => {
         if (alive) toast("Tickets unavailable on this device");
@@ -367,7 +370,7 @@ function Planner({
     return () => {
       alive = false;
     };
-  }, [key]);
+  }, [key, sample]);
   const [drag, lift] = useState<string>(),
     [over, hover] = useState<string>();
   const target = (x: number, y: number) =>
@@ -464,9 +467,13 @@ function Planner({
       host = new URL(i.address).hostname;
     } catch {}
     if (
-      /^((www|maps)\.)?google\.[a-z.]+$|^maps\.(apple\.com|app\.goo\.gl)$/.test(
-        host,
-      )
+      [
+        "google.com",
+        "www.google.com",
+        "maps.google.com",
+        "maps.apple.com",
+        "maps.app.goo.gl",
+      ].includes(host)
     )
       return;
     if (!confirm("Open " + (host || "this link") + "?")) event.preventDefault();
@@ -561,22 +568,14 @@ function Planner({
                             )
                               return;
                             try {
-                              const b = await db;
-                              const tx = b.transaction("files", "readwrite");
-                              const all: Blob[] = await tx.store.getAll();
-                              const old = await tx.store.get(key);
-                              if (
-                                all.reduce((n, v) => n + v.size, 0) -
-                                  (old?.size || 0) +
-                                  f.size >
-                                25000000
-                              ) {
+                              if (!(await saveTicket(key, f))) {
                                 toast("Remove a ticket to stay under 25 MB.");
                                 return;
                               }
-                              await tx.store.put(f, key);
-                              await tx.done;
-                              file(await b.get("files", key));
+                              const saved = ticketFile(
+                                await (await db).get("files", key),
+                              );
+                              if (saved) file({ key, blob: saved });
                             } catch {
                               toast("Ticket could not be saved");
                             }
@@ -596,8 +595,14 @@ function Planner({
                           )
                         )
                           return;
-                        await (await db).delete("files", key);
-                        file(undefined);
+                        try {
+                          await (await db).delete("files", key);
+                          file((current) =>
+                            current?.key === key ? undefined : current,
+                          );
+                        } catch {
+                          toast("Ticket could not be removed");
+                        }
                       }}
                     >
                       Remove offline ticket

@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { blank } from "../src/domain.ts";
 import { PGlite } from "@electric-sql/pglite";
 import { readdir, readFile } from "node:fs/promises";
 test("authenticated isolation, grant, replay, stale edits and revocation", async () => {
@@ -46,7 +47,23 @@ test("authenticated isolation, grant, replay, stale edits and revocation", async
       op = crypto.randomUUID();
     const run = (action, payload = {}, base = 0, operation = op) =>
       sync(user, action, { pid: id, base, op: operation, payload });
-    const body = { id, items: [], stops: [] };
+    const body = { ...blank("Test trip", 3, "", "UTC"), id };
+    await assert.rejects(run("write", { ...body, stops: [] }), /Invalid stops/);
+    await assert.rejects(
+      run("write", { ...body, zone: "invalid" }),
+      /Invalid timezone/,
+    );
+    await assert.rejects(
+      sync("a", "save", {
+        base: 1,
+        snapshot: { trips: [body, body], saved: [] },
+      }),
+      /Duplicate trip IDs/,
+    );
+    await assert.rejects(
+      sync("a", "save", { base: 1, snapshot: { trips: [], saved: [42] } }),
+      /Invalid bookmarks/,
+    );
     assert.equal((await run("write", body)).revision, 1);
     assert.equal((await run("write", body)).revision, 1);
     await assert.rejects(
@@ -79,6 +96,15 @@ test("authenticated isolation, grant, replay, stale edits and revocation", async
       await assert.rejects(run("write", body, 2), /denied/);
       await actor("a");
     }
+    await actor("a");
+    const invite = await run("invite", { subject: recipient, role: "editor" });
+    await actor("b");
+    await run("accept", {}, 0, invite);
+    await assert.rejects(run("delete_shared"), /Invalid command/);
+    await actor("a");
+    assert.equal(await run("delete_shared"), true);
+    await actor("b");
+    assert.deepEqual(await run("list"), []);
     await db.exec(
       "delete from atlas.meter where product='map';insert into atlas.meter values('map',true,10,1,8,now(),now()+interval '1 day')",
     );

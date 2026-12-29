@@ -40,3 +40,48 @@ test("an unchanged trip keeps the newer stored version", () => {
   const next = { ...base, saved: ["japan"] };
   assert.equal(rebase(base, next, disk).trips[0].title, "edited elsewhere");
 });
+
+test("same-trip tab edits with different fields merge, conflicting fields keep both versions", () => {
+  const t = trip("a");
+  const base = state(t);
+  const disk = state({ ...t, title: "Other tab" });
+  const next = state({ ...t, pace: "Relaxed" });
+  assert.deepEqual(rebase(base, next, disk).trips, [
+    { ...t, title: "Other tab", pace: "Relaxed" },
+  ]);
+  const conflict = rebase(base, state({ ...t, title: "My tab" }), disk).trips;
+  assert.equal(conflict.length, 2);
+  assert.equal(conflict.find((t) => t.id === "a").title, "My tab");
+  assert.equal(conflict[1].title, "Other tab (other tab copy)");
+});
+
+test("malformed or duplicate stops cannot enter the library through an Atlas backup", () => {
+  const t = trip("a");
+  const entry = {
+    id: "stop",
+    title: "Train",
+    time: "09:00",
+    day: 1,
+    address: "Station",
+  };
+  const parse = (changes) =>
+    parseImport(
+      JSON.stringify({
+        version: 1,
+        saved: [],
+        trips: [{ ...t, items: [entry], ...changes }],
+      }),
+    );
+  assert.equal(parse({}).trips[0].items.length, 1);
+  for (const changes of [
+    { ideas: null },
+    { zone: "Mars/Olympus" },
+    { stops: [] },
+    { items: [entry, entry] },
+    { items: [{ ...entry, time: "25:90" }] },
+    { items: [{ ...entry, day: 50 }] },
+    { items: [{ ...entry, hidden: "private" }] },
+    { privateNotes: "private" },
+  ])
+    assert.throws(() => parse(changes));
+});
