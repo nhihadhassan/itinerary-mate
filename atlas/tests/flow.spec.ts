@@ -1,4 +1,6 @@
-import { test, expect } from "@playwright/test";
+import { test, expect, type Page } from "@playwright/test";
+const saved = (page: Page) =>
+  expect(page.locator("html")).not.toHaveAttribute("data-saving", "true");
 test("discover, adapt, save and edit a trip", async ({ page }) => {
   await page.goto("/");
   await page.getByLabel("Search destinations or trips").fill("Japan");
@@ -17,16 +19,17 @@ test("discover, adapt, save and edit a trip", async ({ page }) => {
   await page.getByText("Add stop").click();
   await page.getByLabel("Title").fill("Tsukiji breakfast");
   await page.getByText("Save stop").click();
-  await expect(page.getByText("Tsukiji breakfast")).toBeVisible();
+  await expect(page.locator(".what", { hasText: "Tsukiji" })).toBeVisible();
+  await saved(page);
   await page.reload();
-  await expect(page.getByText("Tsukiji breakfast")).toBeVisible();
-  await page.getByText("Tsukiji breakfast").click();
+  await expect(page.locator(".what", { hasText: "Tsukiji" })).toBeVisible();
+  await page.locator(".what", { hasText: "Tsukiji" }).click();
   await page
     .getByRole("combobox", { name: "Day", exact: true })
     .selectOption("0");
   await page.getByText("Save stop").click();
   await page.getByText("Places", { exact: true }).click();
-  await expect(page.getByText("Tsukiji breakfast")).toBeVisible();
+  await expect(page.locator(".what", { hasText: "Tsukiji" })).toBeVisible();
 });
 test("theme, saved, filters, spin and empty results", async ({ page }) => {
   await page.goto("/");
@@ -125,6 +128,7 @@ test("legacy dry run, undo and restore", async ({ page }) => {
     .first()
     .click();
   await expect(page.getByRole("button", { name: /^Restore / })).toHaveCount(2);
+  await saved(page);
   await page.reload();
   await page.getByText("Recently deleted", { exact: true }).click();
   await expect(page.getByRole("button", { name: /^Restore / })).toHaveCount(2);
@@ -186,4 +190,40 @@ test("new destinations open and show a route", async ({ page }) => {
   await expect(
     page.getByRole("heading", { name: "Medinas and desert" }),
   ).toBeVisible();
+});
+test("two tabs keep each other's work", async ({ page, context }) => {
+  const other = await context.newPage();
+  await page.goto("/");
+  await other.goto("/");
+  await page.getByLabel("Season").selectOption("Winter");
+  await page.getByLabel("Save Hokkaido in winter").click();
+  await saved(page);
+  await other.getByLabel("Save Japan by Rail").first().click();
+  await saved(other);
+  await page.goto("/saved");
+  await expect(page.getByText("Hokkaido in winter")).toBeVisible();
+  await expect(page.getByText("Japan by Rail")).toBeVisible();
+});
+test("a bad stored date does not blank the app", async ({ page }) => {
+  await page.goto("/trips/new");
+  await page.getByLabel("Where to?").fill("Alberta");
+  await page.getByText("Create trip").click();
+  await saved(page);
+  await page.evaluate(
+    () =>
+      new Promise<void>((done) => {
+        const open = indexedDB.open("atlas-local");
+        open.onsuccess = () => {
+          const tx = open.result.transaction("data", "readwrite");
+          const get = tx.objectStore("data").get("local");
+          get.onsuccess = () => {
+            get.result.trips[0].date = "March 5, 2030";
+            tx.objectStore("data").put(get.result, "local");
+          };
+          tx.oncomplete = () => done();
+        };
+      }),
+  );
+  await page.reload();
+  await expect(page.locator("h1").first()).toHaveText("Alberta");
 });

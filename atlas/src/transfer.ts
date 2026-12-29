@@ -1,4 +1,4 @@
-import { blank, days, type Trip } from "./domain.ts";
+import { blank, cleanDate, days, isDate, type Trip } from "./domain.ts";
 export function parseImport(raw: string): {
   trips: Trip[];
   saved: string[];
@@ -34,7 +34,7 @@ export function parseImport(raw: string): {
         days(t) > 366 ||
         typeof t.country !== "string" ||
         typeof t.date !== "string" ||
-        (t.date && !Number.isFinite(Date.parse(t.date)))
+        (t.date !== "" && !isDate(t.date))
       )
         throw Error();
       new Intl.DateTimeFormat("en", { timeZone: t.zone });
@@ -105,7 +105,7 @@ export function parseImport(raw: string): {
       (r.startDate && !Number.isFinite(Date.parse(r.startDate)))
     )
       throw Error();
-    const t = blank(r.title, length, r.startDate || "", z[key]);
+    const t = blank(r.title, length, cleanDate(r.startDate), z[key]);
     t.id = "legacy-" + key;
     t.country = key[0].toUpperCase() + key.slice(1, -5);
     t.items = r.activities.map((a: any, i: number) => ({

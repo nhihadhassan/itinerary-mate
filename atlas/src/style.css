@@ -1,10 +1,12 @@
 @font-face {
   font-family: Onest;
   src: url(/onest.woff2);
+  font-display: swap;
 }
 @font-face {
   font-family: Unbounded;
   src: url(/unbounded.woff2);
+  font-display: swap;
 }
 * {
   box-sizing: border-box;
@@ -920,7 +922,8 @@ textarea {
   margin: 12px 0;
 }
 .toast,
-[role="alert"] {
+main ~ [role="alert"],
+#root > [role="alert"] {
   position: fixed;
   bottom: 92px;
   left: 50%;
@@ -1704,4 +1707,174 @@ label.check input {
 dialog button[aria-label="Close"] {
   min-width: 44px;
   flex: none;
+}
+
+/* Audit fixes */
+.toast[popover] {
+  inset: auto auto 92px 50%;
+  margin: 0;
+  border: 0;
+  width: max-content;
+  max-width: calc(100% - 32px);
+  overflow: visible;
+}
+.days button {
+  flex: none;
+  min-width: 44px;
+  padding-inline: 4px;
+}
+.undoBar {
+  position: sticky;
+  bottom: 92px;
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 12px;
+  padding: 4px 8px 4px 18px;
+  border-radius: 22px;
+  background: var(--ink);
+  color: var(--bg);
+}
+.undoBar span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.undoBar button {
+  flex: none;
+  color: inherit;
+}
+.updateBar {
+  position: fixed;
+  top: max(8px, env(safe-area-inset-top));
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 30;
+  width: max-content;
+  max-width: calc(100% - 32px);
+  padding: 12px 22px;
+  border: 0;
+  border-radius: 22px;
+  background: #172aff;
+  color: white;
+  font:
+    700 15px Onest,
+    system-ui;
+}
+main,
+.stop,
+.what,
+h1,
+h2,
+h3 {
+  overflow-wrap: break-word;
+}
+.what {
+  overflow-wrap: anywhere;
+}
+@media (max-width: 1023px) {
+  .back {
+    min-height: 44px;
+  }
+  .arrows button,
+  .avatar {
+    min-width: 44px;
+    min-height: 44px;
+  }
+  .tools > div button,
+  .bookmark {
+    min-width: 44px;
+    min-height: 44px;
+  }
+  .feature {
+    min-height: 44px;
+  }
+  /* Bigger hit area, same small pin. */
+  .pin::after {
+    content: "";
+    position: absolute;
+    inset: -9px;
+  }
+}
+.drop {
+  white-space: nowrap;
+}
+.chosen:hover {
+  color: #101636;
+}
+.black:hover {
+  color: #fff;
+}
+.entry a[aria-label^="Directions"] {
+  min-width: 44px;
+  min-height: 44px;
+  display: grid;
+  place-items: center;
+}
+.bigtrip h1.long,
+.compact h1.long {
+  font-size: clamp(26px, 4vw, 56px);
+  max-width: 100%;
+}
+.compact .back span {
+  display: block;
+  max-width: min(60vw, 420px);
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+dialog .row {
+  flex-wrap: nowrap;
+}
+dialog .row h2 {
+  min-width: 0;
+}
+dialog label.check {
+  display: flex;
+}
+.undoBar span {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+#root:has(.undoBar) .toast {
+  bottom: 160px;
+}
+.stamp {
+  background: #fffaf0e6;
+}
+.ai textarea {
+  min-height: 104px;
+  field-sizing: content;
+}
+.legal p a {
+  display: inline;
+  min-height: 0;
+}
+main > .row + section {
+  margin-top: 24px;
+}
+h2 + .chips {
+  margin-top: 12px;
+}
+.planner section > small {
+  display: block;
+}
+@media (min-width: 700px) {
+  .undoBar {
+    bottom: 16px;
+  }
+}
+@media (max-width: 699px) {
+  .tools > div {
+    flex-wrap: wrap;
+    justify-content: flex-start;
+  }
+}
+@media (min-width: 700px) and (max-width: 1023px) {
+  .search {
+    width: 100%;
+  }
 }
