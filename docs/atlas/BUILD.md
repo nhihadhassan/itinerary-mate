@@ -2,10 +2,11 @@
 
 ## Personal-use readiness · 2026-12-29
 
-- Restored the actual backup in fresh Chromium and WebKit browser contexts. Both restored all plans and the exact archive; Chromium also reloaded offline. Physical phone airplane-mode testing is still required.
+- Restored the actual backup in fresh Chromium and WebKit browser contexts. Both restored all plans and the exact archive; Chromium also reloaded offline. WebKit also reloaded a synthetic trip with its HTTP server stopped, retained ticket availability, saved an offline edit and reloaded it. The automation network-offline toggle failed navigation on WebKit, so physical phone airplane-mode testing is still required.
 - Validated imports and server-side private and shared plans, serialized conflicting tab saves with recovery, retained differing copies, added ticket downloads and removal for orphaned stops, and fixed WebKit ticket writes.
 - Applied `atlas_plan_integrity` to the designated private schema. The existing library passed the validation guard, its checksum and revision were unchanged, all Atlas tables have RLS, and direct public/authenticated function execution remains denied.
-- Remaining gates: real phone offline use, authenticated production sync across devices, confirm no unique legacy browser data, and later friend invitation rehearsal. The full CSP remains report-only pending a signed-in flow under the policy.
+- Production release [deployment](https://vercel.com/nhihadhassan-2432s-projects/atlas/dpl_FcSrXdgBmPsZ8ENZ6VTgaZy3pndc) is READY. Anonymous Chromium and WebKit deep-link and login-form checks passed. The owner’s existing Chrome session loaded the new bundle, completed Sync now and displayed the three migrated trips. The cloud library checksum and revision remained identical.
+- Remaining gates: real phone offline use, authenticated production sync across two devices, confirm no unique legacy browser data, and later friend invitation rehearsal. The full CSP remains report-only pending a signed-in flow under the policy.
 
 ## Planning update · deployed
 
@@ -17,7 +18,7 @@
 
 Remaining gates are in [owner checks](OWNER-CHECKS.md).
 
-[Open Atlas](https://atlas.nhihadhassan.ca) · [Deployment](https://vercel.com/nhihadhassan-2432s-projects/atlas/dpl_286Rb2Z5CXSx9vDisfWcms7mqHib)
+[Open Atlas](https://atlas.nhihadhassan.ca) · [Deployment](https://vercel.com/nhihadhassan-2432s-projects/atlas/dpl_FcSrXdgBmPsZ8ENZ6VTgaZy3pndc)
 
 The dedicated Atlas production Clerk instance uses the secondary application setting. Clerk API, account portal and email DNS are scoped to Atlas. The web CNAME points to the Atlas Vercel project. Production access is public for browsing. Cloud sync requires an Atlas session, the production origin and explicit enablement. Only rachel-tracker hosts the private schema and function. Development identities cannot sync here. The migration check found zero cloud libraries at cutover.
 
