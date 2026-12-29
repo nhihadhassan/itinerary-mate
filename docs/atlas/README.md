@@ -5,7 +5,7 @@ Owner and first traveller — Nhihad Hassan. First audience — Nhihad and invit
 
 [Visual specification and nine reference boards](VISUAL.md) · [Architecture and migration](ARCHITECTURE.md) · [Cost controls and sources](COSTS.md) · [Implementation sequence and release checks](PLAN.md)
 
-This is the build brief for Atlas. The root PRODUCT.md and DESIGN.md describe the legacy application. Their dashboard, neutral palette, card and photography-only rules do not govern Atlas. Keep legacy behavior intact while building separately. The mockups govern composition, this PRD governs interactions, and real data, privacy and accessibility take precedence over incidental text in the artwork. Record material deviations in the visual review log.
+This is the build brief for Atlas. The legacy PRODUCT.md and DESIGN.md, which described the old app, have been removed (see docs/legacy/ITINERARY-MATE.md). Their dashboard, neutral palette, card and photography-only rules do not govern Atlas. Keep legacy behavior intact while building separately. The mockups govern composition, this PRD governs interactions, and real data, privacy and accessibility take precedence over incidental text in the artwork. Record material deviations in the visual review log.
 
 ## Why Atlas exists
 

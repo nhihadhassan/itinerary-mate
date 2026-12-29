@@ -1,6 +1,6 @@
 # Plan: remove Itinerary Mate, leave only Atlas
 
-Written 29 December 2026. **Only the notes in Step 0 have been done.** Record of the old app: [ITINERARY-MATE.md](../legacy/ITINERARY-MATE.md).
+Written 29 December 2026. **Steps 0 and 2 are done. Steps 1, 3 and most of 4 are still to do.** Record of the old app: [ITINERARY-MATE.md](../legacy/ITINERARY-MATE.md).
 
 ## Why work keeps landing on the old site
 
@@ -19,25 +19,26 @@ Written 29 December 2026. **Only the notes in Step 0 have been done.** Record of
 - [x] Add `CLAUDE.md` at the root: Atlas in `atlas/` is the only product; never audit or change the old app; live site is atlas.nhihadhassan.ca.
 - [x] Put the same notice at the top of `README.md`.
 - [x] Point `.claude/launch.json` at Atlas (local file, not in Git).
-- [ ] Close pull request 7 (old-site audit) without merging. Read its list first: some findings may apply to Atlas and should be re-checked there, not copied.
+- [x] Close pull request 7 (old-site audit) without merging. Read its list first: some findings may apply to Atlas and should be re-checked there, not copied.
 
 ## Step 1 · Protect your data (owner)
 
-- [ ] In every browser and phone that used the old site, run `atlas/scripts/legacy-export.js` and keep the file somewhere private. The script covers all four storage keys.
+- [ ] In every browser and phone that used the old site, run `scripts/legacy-export.js` and keep the file somewhere private. The script covers all four storage keys.
 - [ ] Compare costs and expenses with the old app, and save the Portugal journal and ledger (Journal → Export) and each trip's CSV. Atlas does not show costs.
 - [ ] Restore an Atlas export into an empty browser profile and check the three trips (open item in [OWNER-CHECKS.md](OWNER-CHECKS.md)).
 
 ## Step 2 · Make Atlas the repository
 
-- [ ] In Vercel, disconnect `itinerary-mate` from GitHub. The current old site stays up.
-- [ ] Tag the last old version: `legacy-itinerary-mate-final` on `main`.
-- [ ] Move `atlas/` to the repository root, on a branch from `atlas/illustrated-pilot`.
-- [ ] Delete the old `src/`, `public/`, `index.html`, `scripts/`, `vite.config.ts`, `tsconfig*.json`, `vercel.json`, `package.json`, pnpm files, `.env.example`.
-- [ ] Delete `PRODUCT.md`, `DESIGN.md`, `docs/easyItinerary-reference.md`, `docs/portugal-2026-actual-trip.md`. Keep `LICENSE` and the legacy record.
-- [ ] Write a new `README.md`. Fix paths that mention `atlas/` in the docs, `.gitignore` and `CLAUDE.md`.
-- [ ] **Keep** the importer in `transfer.ts` and `legacy-export.js` until Step 3 is done and the data is confirmed.
-- [ ] Run `npm ci`, `npm test`, `npm run build`, `npm run e2e`. Check the deploy still uploads only the built files to the `atlas` project.
-- [ ] Open a pull request into `main` and merge it.
+- [x] In Vercel, disconnect `itinerary-mate` from GitHub. The current old site stays up. Done differently: the old Vercel project's Ignored Build Step is set to `exit 0` (undo by clearing it)
+- [x] Tag the last old version: `legacy-itinerary-mate-final` on `main`.
+- [x] Move `atlas/` to the repository root, on a branch from `atlas/illustrated-pilot`.
+- [x] Delete the old `src/`, `public/`, `index.html`, `scripts/`, `vite.config.ts`, `tsconfig*.json`, `vercel.json`, `package.json`, pnpm files, `.env.example`.
+- [x] Delete `PRODUCT.md`, `DESIGN.md`, `docs/easyItinerary-reference.md`, `docs/portugal-2026-actual-trip.md`. Keep `LICENSE` and the legacy record.
+- [x] Write a new `README.md`.
+- [x] Fix paths that mention `atlas/` in the docs, `.gitignore` and `CLAUDE.md`.
+- [x] **Keep** the importer in `transfer.ts` and `legacy-export.js` until Step 3 is done and the data is confirmed.
+- [x] Run `npm ci`, `npm test`, `npm run build`, `npm run e2e`. Check the deploy still uploads only the built files to the `atlas` project.
+- [x] Open a pull request into `main` and merge it.
 
 ## Step 3 · Retire the old website
 
@@ -57,7 +58,7 @@ For option A, deploy only a redirect plus a replacement `/sw.js` that clears the
 ## Step 4 · Tidy up
 
 - [ ] GitHub: new description and homepage. Optionally rename the repository to `atlas`.
-- [ ] Close the Dependabot pull requests 4 and 5 (old app only).
+- [x] Close the Dependabot pull requests 4 and 5 (old app only).
 - [ ] Delete merged and old-app branches and unused worktrees. Check each for uncommitted work first; `laughing-brattain-799e85` had one changed file on 29 December.
 - [ ] Move the private PDFs in the local `docs/` folder and `easyItinerary-reference/` out of the project. They are not in Git, so do not delete them without a copy.
 - [ ] Later, once you no longer need old imports, remove the legacy importer and its tests.

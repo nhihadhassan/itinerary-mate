@@ -1,0 +1,12 @@
+db
+supabase
+docs
+tests
+reports
+playwright-report
+test-results
+.claude
+CLAUDE.md
+README.md
+LICENSE
+*.env*

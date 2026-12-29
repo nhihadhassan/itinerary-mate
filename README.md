@@ -1,149 +1,37 @@
-# Itinerary Mate
+# Atlas · Personal preview
 
-> **Retired. Atlas is the only product being worked on:** [atlas.nhihadhassan.ca](https://atlas.nhihadhassan.ca), code in [`atlas/`](atlas/README.md). Everything below describes the old app, which is [waiting to be removed](docs/atlas/REMOVE-LEGACY.md).
+This repository is Atlas, an independent React/Vite application. Live site: [atlas.nhihadhassan.ca](https://atlas.nhihadhassan.ca). [Product and design](docs/atlas/README.md) · [Pilot status](docs/atlas/BUILD.md) · [Record of the retired Itinerary Mate app](docs/legacy/ITINERARY-MATE.md)
 
-> This document covers the existing Itinerary Mate app. For the Atlas rebuild, start with the [Atlas PRD](docs/atlas/README.md), [approved visual references](docs/atlas/VISUAL.md) and [implementation plan](docs/atlas/PLAN.md).
+## Run locally
 
-**Live demo:** https://itinerary-mate.vercel.app
+Use Node 24 and npm from the repository root. Install with `npm ci`, then `npm run dev -- --host 127.0.0.1 --port 5317`. Run `npm run build` and `npx vite preview` to check offline support. The service worker is production-only. Use a dedicated origin. Do not serve this app alongside the legacy service worker.
 
-Itinerary Mate is a local-first multi-trip itinerary tracker built with Vite, React, and TypeScript — a travel command center with editable day-by-day cards, multi-currency budget dashboards, flight/lodging tracking, OpenStreetMap previews, CSV export, dark mode, and offline PWA support. It currently includes:
+- `npm test` exercises calendar logic, planning, imports and the private database migration in an ephemeral PGlite instance.
+- `npm run build && npm run e2e` runs production journeys in Chromium and WebKit. Install the matching Playwright browser binaries if unavailable.
+- With the local dev server running on port 5317, run `node scripts/capture.mjs && node scripts/review.mjs`. Open playwright-report/compare/index.html to compare all paired references with the browser captures. This uses clean test contexts only.
 
-- Japan Trip: the original September 1-30, 2026 planner with JPY source budgets and CAD comparison.
-- Peru Trip: a July 11-26, 2026 Wanderlog import enriched from the local Wanderlog PDF, with 55 dated cards, exact route-leg timing text, 16 daily route summaries, 4 flights, 10 lodging blocks, 2 train/transit blocks, 19 imported CAD expenses, and PEN + CAD planning displays.
-- Portugal Trip: a June 8-24, 2026 mainland Portugal plan plus an evidence-based Actual mode with 57 visit records, 103 itemized expenses, a reconciled CA$4,563.76 total, actual-route maps, editable visit status, and an exportable travel Journal.
+## Data and deployment
 
-The app is designed as a travel command center: editable cards, budget dashboards, lodging and flight tracking, attachment placeholders, route suggestions, OpenStreetMap-based map previews, CSV export, dark mode, and offline-ready PWA basics.
+The current preview stores data on this browser origin. Each new preview URL has separate storage. Profile → Export my plans before moving to another URL. Exports are private plaintext and omit ticket binaries. Only use a trusted device. No service accepts these files by default. Profile → Import plans validates and merges missing IDs. The sample library at /trips?preview=1 is separate until explicitly added. The travel-day demo is disposable.
 
-## Stack
+For the legacy origin, scripts/legacy-export.js is a read-only browser-side export helper for a future controlled migration. Capture each original browser separately before retiring the legacy app. Do not publish exports or store them in git. The importer converts activities and preserves the raw source locally for review. It does not reconcile competing backups, map all historical records to new UI, restore an absent legacy seed or migrate personal data automatically.
 
-| Concern | Choice |
-| --- | --- |
-| Framework | Vite, React, TypeScript |
-| Maps | Leaflet for day-by-day location previews |
-| Storage | Local-first — trips persist in the browser, exportable as CSV/JSON |
-| Money | Multi-currency budget lines with per-trip conversion |
+Deploy the repository root as a source build. Vercel runs `npm run build` and uploads only the generated dist folder, plus headers and SPA rewrites from vercel.json. `.vercelignore` keeps docs, supabase, tests, reports, env files, .claude, CLAUDE.md, README.md and LICENSE out of the upload. Always check the team, preview protection, target and assigned aliases immediately after deployment. The first deployment of a new project can acquire production aliases. The public Vercel alias redirects in the browser to the canonical Atlas domain. Keep previews protected and deploy production only to the Atlas project.
 
-## Run Locally
+## Production phone pilot
 
-```bash
-pnpm install
-pnpm dev
-```
+The backend is bound exclusively to the rachel-tracker Supabase project, private atlas schema, and dedicated Atlas Clerk production instance for atlas.nhihadhassan.ca. Never deploy to or share sign-in with the photography site. The browser uses only the publishable Clerk configuration and Edge URL. No Supabase browser API or service key is needed.
 
-Open the local URL Vite prints, usually:
+Open Profile, sign in, then enable sync on each trusted device. One browser profile supports one offline library. Signing out stops cloud access but leaves local plans and tickets accessible. Use a separate browser profile per traveller. Export before clearing site data. The export does not include tickets. The offline cache holds only static assets. The client saves IndexedDB changes before syncing, compares them with the last acknowledged snapshot, and checks again on foreground, reconnect or Sync now. Same-trip conflicts keep both copies. Shared copies are a separate, explicit publish and download flow. Revoking access cannot recall downloaded copies.
 
-```text
-http://127.0.0.1:5173/
-```
+The schema source is supabase/migrations/20261229143956_atlas_private_sync.sql. Already applied via SQL to the designated project. Do not replay the initial migration or push unrelated project migrations. The atlas-sync Edge Function checks the Clerk signature, issuer, expiry, session and exact authorized origin. Supabase gateway JWT checking is disabled for this function only. Keep its internal verification mandatory. It uses the built-in server database connection with a fixed, parameterized call. Direct API roles have no grants. RLS with no policies is intentional.
 
-## Build
+Production is [atlas.nhihadhassan.ca](https://atlas.nhihadhassan.ca). Its only accepted token issuer is https://clerk.atlas.nhihadhassan.ca. Local development uses the test publishable key and cannot sync against production. Never add localhost or preview origins to this endpoint. Browser storage is origin-specific. Export plans from the old preview and import on the new domain if needed.
 
-```bash
-pnpm build
-```
+Run node scripts/production-smoke.mjs with Playwright installed to check the anonymous HTTPS trip route, Clerk email form and signup link in fresh desktop Chromium and phone WebKit contexts. It does not sign in or send mail.
 
-Vite writes the production site to:
+The disabled provider path uses local routes, a text matcher and external map links. No Mapbox, R2 or model key is required. The DB reservation function is deployed with all optional meters disabled. Do not enable paid endpoints without the [cost checks](docs/atlas/COSTS.md).
 
-```text
-dist/
-```
+## Assets
 
-Preview the production build locally:
-
-```bash
-pnpm preview
-```
-
-## Project Structure
-
-- `src/App.tsx`: multi-trip app shell, localStorage migration, trip switcher, dashboards, exports, logistics, dark mode, and editing UI.
-- `src/japanItinerary.ts`: Japan source itinerary and original budget route data.
-- `src/peruItinerary.ts`: Peru trip seed data, flights, hotels, attachments, and route suggestions.
-- `src/portugalItinerary.ts`: Portugal trip seed data from the Google Docs PDF and Wanderlog PDF, including flights, hotels, activities, attachments, route summaries, and region calendar blocks.
-- `src/portugalActualTrip.ts`: sanitized completed-trip visits, itemized expenses, journal chapters, and Markdown export data. Private source PDFs remain git-ignored.
-- `src/lib/placeParsing.ts`: Google Maps URL parsing helpers adapted from the MIT-licensed `Dobidop/easyItinerary` reference.
-- `src/lib/openMapServices.ts`: future-ready wrappers for free/open POI and routing services: Photon, Nominatim, Overpass, and OSRM.
-- `src/tripTypes.ts`: shared trip, activity, flight, hotel, attachment, and route suggestion types.
-- `src/importTemplates/peruWanderlogTemplate.ts`: paste-ready format for adding more Peru details from Wanderlog, Google Docs, emails, or notes.
-- `docs/easyItinerary-reference.md`: downloaded reference inventory for useful EasyItinerary functions and future adaptation notes.
-- `public/manifest.webmanifest`, `public/sw.js`, `public/icon.svg`: installable PWA shell and core asset caching.
-
-## Peru Import Workflow
-
-The Google Doc source previously redirected document export to Google sign-in. A locally exported Wanderlog/Google Doc PDF provides the same detailed trip information and is used for route-leg timings, daily route summaries, opening-hour notes, flights, hotels, transit, and expenses.
-
-You can use the in-app **Import** tab to:
-
-1. Paste Wanderlog text or JSON for preview.
-2. Paste Google Doc notes after exporting or copying them manually if the doc changes after the PDF.
-3. Export a JSON backup of the active trip.
-4. Restore a JSON backup only after explicit confirmation.
-
-The code template in `src/importTemplates/peruWanderlogTemplate.ts` remains available for structured manual imports with day, date, place, address, travel time, cost, flight details, hotel details, notes, attachments, and coordinates.
-
-Keep private documents out of localStorage. Attachment records are metadata only for now.
-
-## Currency
-
-- Japan uses JPY as the source currency and CAD as the comparison currency.
-- Peru uses PEN as the local trip currency and CAD as the comparison currency.
-- Portugal uses EUR as the local trip currency and CAD as the comparison currency.
-- Peru's public Wanderlog expenses were imported in CAD, then converted to rough PEN using the editable planning rate `1 CAD = 2.5 PEN`.
-- Portugal's booked lodging was imported in EUR. Flight/activity expenses from Wanderlog that were listed in CAD are converted to rough EUR using the editable planning rate `1 CAD = 0.65 EUR`.
-- Exchange rates are planning estimates, not live financial quotes.
-
-## Offline And PWA Notes
-
-The app registers a simple service worker in production builds. It caches the core app shell and same-origin files so saved localStorage edits remain available offline.
-
-Limitations:
-
-- External images may not load offline unless already cached by the browser.
-- Route optimization is heuristic only.
-- Flight statuses are manual and not live.
-- The AI Assistant panel uses local rules only and does not call paid AI APIs.
-- Attachments are local metadata placeholders, not secure file storage.
-
-## Open Map Services
-
-Itinerary Mate no longer loads the Google Maps JavaScript API. Maps and future POI enrichment are designed around free/open services:
-
-- OpenStreetMap raster tiles for map previews.
-- Photon and Nominatim for place search/geocoding.
-- Overpass for public OSM place tags such as website, hours, phone, cuisine, and address when available.
-- OSRM for rough route estimates when coordinates exist.
-
-These services are not a replacement for Google Places review/rating data. Public endpoints can be rate-limited or unavailable, so the app keeps saved itinerary data local and treats live POI enrichment as optional.
-
-## Deploy To Vercel
-
-Recommended path: GitHub + Vercel dashboard.
-
-1. Push this project to GitHub.
-2. In Vercel, choose **Add New Project**.
-3. Import the GitHub repository.
-4. Use these settings:
-   - Framework preset: `Vite`
-   - Install command: `pnpm install`
-   - Build command: `pnpm build`
-   - Output directory: `dist`
-5. Deploy.
-6. Open the live Vercel URL on your phone.
-
-The repo includes `vercel.json` with the Vite build settings.
-
-## QA Checklist
-
-- Run `pnpm build`.
-- Check Japan and Peru tabs.
-- Confirm Japan branch switching still works.
-- Edit an activity note or cost, refresh, and confirm localStorage persistence.
-- Toggle dark mode and refresh.
-- Confirm open map copy export and CSV export for both trips.
-- Check desktop, tablet, and 375px mobile widths for horizontal overflow.
-- Confirm production build has `manifest.webmanifest` and service worker registration.
-- Open the deployed Vercel URL on a phone.
-
-## License
-
-Released under the [MIT License](LICENSE).
+Onest and Unbounded are bundled with their respective OFL files. The poster, map and travel image sheets are generated from the approved design references for this preview. They are not geographic survey data or actual photographs. The train and route indicators are separate SVG elements. No approved UI board is shipped as a page. Replace the destination photo stand-ins and verify routes before any editorial release.

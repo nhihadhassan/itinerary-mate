@@ -1,6 +1,6 @@
 # Atlas · Visual review record
 
-The reference direction is approved. Desktop and phone captures are reproducible with the [review script](../../atlas/scripts/review.mjs) after running the capture script. The following table remains for formal sign-off. See [build status](BUILD.md) for test coverage. Copy this table per release, link each pair of actual captures and overlays, note reviewer and date, then mark pass or revise. A dash means untested.
+The reference direction is approved. Desktop and phone captures are reproducible with the [review script](../../scripts/review.mjs) after running the capture script. The following table remains for formal sign-off. See [build status](BUILD.md) for test coverage. Copy this table per release, link each pair of actual captures and overlays, note reviewer and date, then mark pass or revise. A dash means untested.
 
 | Board | Desktop | Phone | Compact and tablet | Motion and reduced | Keyboard and contrast | Evidence and deviations |
 |---|---|---|---|---|---|---|

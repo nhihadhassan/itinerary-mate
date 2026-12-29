@@ -1,65 +1,295 @@
-import React from "react";
-import ReactDOM from "react-dom/client";
-import { BrowserRouter, useLocation, useNavigate } from "react-router-dom";
-import App from "./App";
-import NotFoundPage from "./NotFoundPage";
-import { metadataForRoute } from "./metadata";
-import { applyMetadata } from "./metadataClient";
-import { routeForPath } from "./routeManifest";
-import "./styles.css";
-
-function AppRouter() {
-  const location = useLocation();
-  const navigate = useNavigate();
-  const route = routeForPath(location.pathname);
-
-  React.useEffect(() => {
-    applyMetadata(
-      route
-        ? metadataForRoute(route)
-        : {
-            ...metadataForRoute({
-              path: "/",
-              view: "dashboard",
-              tripId: "japan-2026",
-              indexable: false,
-              title: "Page not found | Itinerary Mate",
-              description: "The requested Itinerary Mate page could not be found.",
-            }),
-            canonical: "https://itinerary-mate.vercel.app/",
-            robots: "noindex,nofollow",
-          },
-    );
-  }, [location.pathname, route]);
-
-  return route ? <App route={route} navigate={navigate} /> : <NotFoundPage />;
+import { createRoot } from "react-dom/client";
+import { useEffect, useState, useRef } from "react";
+import {
+  BrowserRouter,
+  Routes,
+  Route,
+  Link,
+  useLocation,
+  useNavigate,
+  NavLink,
+} from "react-router-dom";
+import {
+  Moon,
+  Sun,
+  Compass,
+  Bookmark,
+  BriefcaseBusiness,
+  UserRound,
+  Plus,
+  Map,
+  Calendar,
+  MapPin,
+  Download,
+} from "lucide-react";
+import { Discover, Surprise, AI, Preview, Customize } from "./discover";
+import { Trips, Plan, NewTrip } from "./plan";
+import { empty, read, write, download, type State } from "./store";
+import { C, Sheet, useAtlas } from "./context";
+import { Import } from "./restore";
+import { Privacy } from "./privacy";
+import "./style.css";
+import { ClerkProvider, useClerk } from "@clerk/react";
+import { CloudPanel, useSync } from "./cloud";
+function Header({ cloud }: { cloud: ReturnType<typeof useSync> }) {
+  const { pathname: p } = useLocation(),
+    nav = useNavigate();
+  const [dark, set] = useState(
+    document.documentElement.dataset.theme === "dark",
+  );
+  const [open, show] = useState(false);
+  const { data, status } = useAtlas();
+  useEffect(() => {
+    if (cloud.userId && sessionStorage.getItem("atlasSigningIn")) {
+      sessionStorage.removeItem("atlasSigningIn");
+      show(true);
+    }
+  }, [cloud.userId]);
+  const trip = p.match(/^\/trips\/([^/]+)/)?.[0];
+  const inside = trip && p != "/trips/new";
+  const links = inside
+    ? ([
+        ["Trips", "/trips", BriefcaseBusiness],
+        ["Plan", trip, Calendar],
+        ["Map", trip + "/map", Map],
+        ["Places", trip + "/places", MapPin],
+      ] as const)
+    : ([
+        ["Explore", "/", Compass],
+        ["Saved", "/saved", Bookmark],
+        ["My trips", "/trips", BriefcaseBusiness],
+        ["Profile", "#", UserRound],
+      ] as const);
+  const switchTheme = () => {
+    const t = dark ? "light" : "dark";
+    localStorage.atlasTheme = t;
+    document.documentElement.dataset.theme = t;
+    set(!dark);
+  };
+  return (
+    <>
+      <header>
+        <Link className="brand" to="/">
+          <img src="/mark.svg" alt="" />
+          atlas
+        </Link>
+        <nav>
+          {links.map(([label, to, I], i) => (
+            <span key={label}>
+              {i === 2 && (
+                <button
+                  aria-label="Add"
+                  className="plus"
+                  onClick={() => nav(inside ? trip + "?add=1" : "/trips/new")}
+                >
+                  <Plus />
+                </button>
+              )}
+              {to === "#" ? (
+                <button className="profileNav" onClick={() => show(true)}>
+                  <I />
+                  {label}
+                </button>
+              ) : (
+                <NavLink
+                  end
+                  to={to}
+                  className={({ isActive }) =>
+                    isActive ||
+                    (!inside && to === "/" && !/^\/(saved|trips)/.test(p)) ||
+                    (inside && i === 1 && p.endsWith("/today"))
+                      ? "active"
+                      : ""
+                  }
+                >
+                  <I />
+                  {label}
+                </NavLink>
+              )}
+            </span>
+          ))}
+        </nav>
+        <div className="user">
+          <button
+            aria-label={dark ? "Light mode" : "Dark mode"}
+            onClick={switchTheme}
+          >
+            {dark ? <Sun /> : <Moon />}
+          </button>
+          <button
+            className="avatar"
+            aria-label="Account"
+            onClick={() => show(true)}
+          >
+            N
+          </button>
+        </div>
+      </header>
+      {open && (
+        <Sheet title="Profile" close={() => show(false)}>
+          {status !== "On this device" && <p>{status}</p>}
+          <CloudPanel cloud={cloud} close={() => show(false)} />
+          <button className="outline" onClick={switchTheme}>
+            {dark ? "Light mode" : "Dark mode"}
+          </button>
+          <button
+            onClick={() => {
+              localStorage.removeItem("atlasTheme");
+              location.reload();
+            }}
+          >
+            Use system theme
+          </button>
+          <hr />
+          <button onClick={() => download("atlas", { version: 1, ...data })}>
+            <Download /> Export my plans
+          </button>
+          <Import />
+          <Link to="/trips/sample/today" onClick={() => show(false)}>
+            Preview a travel day
+          </Link>
+          <a href="/privacy">Privacy policy</a>
+          <p className="muted">
+            Illustrated pilot · Sample itineraries and generated imagery. Verify
+            travel details before booking. Ticket files stay on this device.
+          </p>
+        </Sheet>
+      )}
+    </>
+  );
 }
-
-ReactDOM.createRoot(document.getElementById("root")!).render(
-  <React.StrictMode>
-    <BrowserRouter>
-      <AppRouter />
-    </BrowserRouter>
-  </React.StrictMode>,
-);
-
-if ("serviceWorker" in navigator && import.meta.env.PROD) {
-  window.addEventListener("load", () => {
-    navigator.serviceWorker
-      .register("/sw.js")
-      .then((registration) => {
-        registration.addEventListener("updatefound", () => {
-          const worker = registration.installing;
-          if (!worker) return;
-          worker.addEventListener("statechange", () => {
-            if (worker.state === "installed" && navigator.serviceWorker.controller) {
-              window.dispatchEvent(new CustomEvent("itinerary-mate-update-ready"));
-            }
-          });
-        });
+function App() {
+  const [data, set] = useState<State>(),
+    [msg, toast] = useState(""),
+    [status, report] = useState("On this device");
+  const current = useRef(empty);
+  const loc = useLocation();
+  useEffect(() => {
+    read("local")
+      .then((s) => {
+        current.current = s;
+        set(s);
       })
       .catch(() => {
-        // Non-blocking: the app still works if a browser refuses service worker registration.
+        report("Storage unavailable");
+        set(empty);
       });
-  });
+  }, []);
+  useEffect(() => {
+    window.scrollTo(0, 0);
+    document.title = "Atlas · " + (loc.pathname.split("/")[1] || "Explore");
+  }, [loc.pathname]);
+  useEffect(() => {
+    const t = setTimeout(() => toast(""), 3200);
+    return () => clearTimeout(t);
+  }, [msg]);
+  function update(change: Partial<State>) {
+    const next = { ...current.current, ...change };
+    current.current = next;
+    report("Saving…");
+    write("local", next)
+      .then(() => {
+        if (current.current === next) {
+          set(next);
+          report("On this device");
+        }
+      })
+      .catch(() => {
+        set(current.current);
+        report("Unsaved · Export now");
+        toast("Storage full. Export your plans from Profile.");
+      });
+  }
+  useEffect(() => {
+    if (status !== "Saving…" && !status.startsWith("Unsaved")) return;
+    const warn = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+      event.returnValue = true;
+    };
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [status]);
+  const cloud = useSync(
+    data,
+    status,
+    (s) => {
+      current.current = s;
+      set(s);
+    },
+    toast,
+  );
+  const { signOut } = useClerk();
+  if (cloud.session && cloud.userId && cloud.session.subject !== cloud.userId)
+    return (
+      <main>
+        <h1>Different Atlas account</h1>
+        <p>
+          This device has another account’s offline plans. Use a separate
+          browser profile or sign back into the original account.
+        </p>
+        <button className="primary" onClick={() => void signOut()}>
+          Sign out
+        </button>
+      </main>
+    );
+  if (!data) return <main>Opening Atlas…</main>;
+  return (
+    <C.Provider value={{ data, update, toast, status }}>
+      <Header cloud={cloud} />
+      {status.startsWith("Unsaved") && <div role="alert">{status}</div>}
+      <Routes>
+        <Route path="/" element={<Discover />} />
+        <Route path="/destinations/:country" element={<Discover />} />
+        <Route path="/saved" element={<Discover saved />} />
+        <Route path="/surprise" element={<Surprise />} />
+        <Route path="/routes/:id" element={<Preview />} />
+        <Route path="/customize/:id" element={<Customize />} />
+        <Route path="/plan/new" element={<AI />} />
+        <Route path="/trips" element={<Trips />} />
+        <Route path="/trips/new" element={<NewTrip />} />
+        <Route path="/trips/:id/:view?" element={<Plan key={loc.pathname} />} />
+        <Route
+          path="*"
+          element={
+            <main>
+              <h1>Page not found</h1>
+              <Link to="/">Explore</Link>
+            </main>
+          }
+        />
+      </Routes>
+      {loc.pathname === "/" && (
+        <footer className="siteFooter">
+          <a href="/privacy">Privacy policy</a>
+        </footer>
+      )}
+      {msg && (
+        <div className="toast" role="status">
+          {msg}
+        </div>
+      )}
+    </C.Provider>
+  );
 }
+createRoot(document.getElementById("root")!).render(
+  location.pathname.replace(/\/$/, "") === "/privacy" ? (
+    <Privacy />
+  ) : (
+    <ClerkProvider
+      publishableKey={
+        import.meta.env.PROD
+          ? "pk_live_Y2xlcmsuYXRsYXMubmhpaGFkaGFzc2FuLmNhJA"
+          : "pk_test_bm90ZWQtaWJleC02Njc5LmNsZXJrLmFjY291bnRzLmRldiQ"
+      }
+      telemetry={false}
+    >
+      <BrowserRouter>
+        <App />
+      </BrowserRouter>
+    </ClerkProvider>
+  ),
+);
+if (import.meta.env.PROD && "serviceWorker" in navigator)
+  window.addEventListener("load", () =>
+    navigator.serviceWorker.register("/sw.js"),
+  );

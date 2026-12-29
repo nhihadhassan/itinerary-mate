@@ -8,7 +8,7 @@ Japan, Peru and Portugal (158 entries) are imported and confirmed on the phone. 
 Still open:
 1. Compare planned costs and expenses with the old app. Atlas does not show them.
 2. Restore an export into an empty library, for example a separate browser profile, and check the trips.
-3. If another browser or device holds a different copy of the old app, export it with `atlas/scripts/legacy-export.js` and compare before retiring the old app. Importing does not merge trips with matching IDs.
+3. If another browser or device holds a different copy of the old app, export it with `scripts/legacy-export.js` and compare before retiring the old app. Importing does not merge trips with matching IDs.
 
 Atlas imports activities only. Keep the old app and the export files.
 
