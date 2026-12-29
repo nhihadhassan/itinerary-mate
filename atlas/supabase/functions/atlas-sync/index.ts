@@ -6,15 +6,11 @@ const sql = postgres(Deno.env.get("SUPABASE_DB_URL")!, {
   connect_timeout: 6,
 });
 import { createRemoteJWKSet, jwtVerify } from "npm:jose@6.1.3";
-const issuer = "https://noted-ibex-6679.clerk.accounts.dev";
+const issuer = "https://clerk.atlas.nhihadhassan.ca";
 const keys = createRemoteJWKSet(new URL(issuer + "/.well-known/jwks.json"));
 Deno.serve(async (req) => {
   const origin = req.headers.get("origin") || "";
-  if (
-    !/^(https:\/\/atlas-o526p1kok-nhihadhassan-2432s-projects\.vercel\.app|http:\/\/(localhost|127\.0\.0\.1):531[78])$/.test(
-      origin,
-    )
-  )
+  if (origin !== "https://atlas.nhihadhassan.ca")
     return new Response(null, { status: 403 });
   const headers = {
     "Access-Control-Allow-Origin": origin,

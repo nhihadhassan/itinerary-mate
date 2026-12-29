@@ -266,7 +266,11 @@ function App() {
 }
 createRoot(document.getElementById("root")!).render(
   <ClerkProvider
-    publishableKey="pk_test_bm90ZWQtaWJleC02Njc5LmNsZXJrLmFjY291bnRzLmRldiQ"
+    publishableKey={
+      import.meta.env.PROD
+        ? "pk_live_Y2xlcmsuYXRsYXMubmhpaGFkaGFzc2FuLmNhJA"
+        : "pk_test_bm90ZWQtaWJleC02Njc5LmNsZXJrLmFjY291bnRzLmRldiQ"
+    }
     telemetry={false}
   >
     <BrowserRouter>

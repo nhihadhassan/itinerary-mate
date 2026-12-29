@@ -12,6 +12,14 @@
     <link rel="preload" href="/unbounded.woff2" as="font" crossorigin />
     <title>Atlas · Explore</title>
     <script>
+      if (location.hostname.endsWith(".vercel.app")) {
+        location.replace(
+          "https://atlas.nhihadhassan.ca" +
+            location.pathname +
+            location.search +
+            location.hash,
+        );
+      }
       document.documentElement.dataset.theme =
         localStorage.atlasTheme ||
         (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
