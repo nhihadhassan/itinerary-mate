@@ -1,6 +1,6 @@
 # Plan: remove Itinerary Mate, leave only Atlas
 
-Written 29 December 2026. **Steps 0 and 2 are done. Steps 1, 3 and most of 4 are still to do.** Record of the old app: [ITINERARY-MATE.md](../legacy/ITINERARY-MATE.md).
+Written 29 December 2026. **Steps 0 and 2 are done, and the old address now redirects to Atlas. Steps 1 and 4 and the rest of 3 are partly or wholly to do.** Data from one Mac's Chrome was exported and restored into a local Atlas copy. Record of the old app: [ITINERARY-MATE.md](../legacy/ITINERARY-MATE.md).
 
 ## Why work keeps landing on the old site
 
@@ -51,7 +51,7 @@ Choose one:
 
 For option A, deploy only a redirect plus a replacement `/sw.js` that clears the old cache and unregisters itself. Serve `/sw.js` directly, not redirected. Without it, an installed copy of the old app can keep opening offline.
 
-- [ ] Deploy the redirect (or delete the project).
+- [x] Deploy the redirect (or delete the project). Done 29 December (option A), deployment `dpl_6bAvKjNzH4vg2vrf61hAgQPhyonL`, a temporary (307) redirect plus a self-removing `/sw.js`. To undo, promote the last old build, `dpl_Gi364sJKHwbuPuuHphSMeUy4JmLE`, in Vercel. Saved browser data on the old address is not erased, only unreachable while the redirect is up.
 - [ ] Delete old preview and production deployments, so no old copy stays reachable.
 - [ ] Remove the old home-screen icon from your devices.
 
