@@ -310,9 +310,13 @@ function Planner({
   useEffect(() => {
     let alive = true;
     file(undefined);
-    db.then((b) => b.get("files", key)).then((v) => {
-      if (alive) file(v);
-    });
+    db.then((b) => b.get("files", key))
+      .then((v) => {
+        if (alive) file(v);
+      })
+      .catch(() => {
+        if (alive) toast("Tickets unavailable on this device");
+      });
     return () => {
       alive = false;
     };
@@ -445,7 +449,20 @@ function Planner({
                               return;
                             try {
                               const b = await db;
-                              await b.put("files", f, key);
+                              const tx = b.transaction("files", "readwrite");
+                              const all: Blob[] = await tx.store.getAll();
+                              const old = await tx.store.get(key);
+                              if (
+                                all.reduce((n, v) => n + v.size, 0) -
+                                  (old?.size || 0) +
+                                  f.size >
+                                25000000
+                              ) {
+                                toast("Remove a ticket to stay under 25 MB.");
+                                return;
+                              }
+                              await tx.store.put(f, key);
+                              await tx.done;
                               file(await b.get("files", key));
                             } catch {
                               toast("Ticket could not be saved");

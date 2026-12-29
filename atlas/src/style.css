@@ -1624,3 +1624,32 @@ dialog {
     mask-image: linear-gradient(to right, transparent, #000 24%);
   }
 }
+.syncPanel {
+  display: grid;
+  gap: 0.65rem;
+  margin: 1rem 0;
+  padding: 1rem;
+  background: var(--sky);
+  border-radius: 18px;
+  overflow-wrap: anywhere;
+}
+.syncPanel h3,
+.syncPanel p {
+  margin: 0;
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+}
+.syncPanel summary {
+  cursor: pointer;
+  padding: 0.65rem 0;
+  font-weight: bold;
+}
+.syncPanel details > * {
+  max-width: 100%;
+  margin-block: 0.4rem;
+}
+.syncPanel small {
+  display: block;
+  line-height: 1.5;
+}

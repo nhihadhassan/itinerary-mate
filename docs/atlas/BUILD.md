@@ -1,4 +1,24 @@
-# Atlas · First implementation checkpoint · 2026-12-29
+# Atlas · Cloud pilot · 2026-12-29
+
+[Open the protected build](https://atlas-o526p1kok-nhihadhassan-2432s-projects.vercel.app/trips) · [Operations](../../atlas/README.md) · [Release gates](PLAN.md)
+
+Atlas uses its own Clerk development application. Its only Supabase host is rachel-tracker. Use a private atlas schema there. Never reuse the photography project, application, user directory, credentials or issuer. An empty initial schema and function on the photography project were removed and absence verified before switching. No trip data or devices were registered there.
+
+| Package | Pilot result | Still required before wider release |
+|---|---|---|
+| A5 | Live Clerk and private sync, bookmarks, offline library revisions, server-authorized invitations and role checks. Tested desktop to phone-sized Chromium with an Atlas test identity on a local build against live services. | Production identity migration and review of pilot membership. Live friend invitation rehearsal. |
+| A6 | Production shell reloaded offline. Phone-sized Chromium edited offline and pushed after reconnect. Desktop received that stop. Tickets stay local with 3 MB per file and 25 MB per browser. | Physical airplane-mode tests. Offline plans survive sign-out. Use only trusted devices. No remote ticket grants. |
+| A7 | All optional providers off. Limit 20 enrolled subjects, 512,000 bytes per private library. Successful sync commands limited to 10,000 and estimated 800 MB response data per UTC month across Atlas. | Edge invocations, failed calls and organization consumption can exceed application counters. Check real provider headroom before enabling paid features. |
+| A8 | Three synthetic legacy plans previewed, imported, soft-deleted with undo and restored. Seven unit/database tests and 18 desktop, compact and WebKit browser tests passed. | Export originals separately, reconcile activities and currency totals, verify on a second device. No personal data migrated. |
+| A9 | Protected Vercel deep link verified in Chrome. Sign-in and offline readiness visible. Anonymous requests redirect. Public alias remains a holding notice. | Owner acceptance, production auth, DNS and TLS verification, final-origin install and rollback rehearsal. |
+
+### Rollback
+
+Retain the previous protected build below as a local-only fallback. Export unsynced edits from the current origin first. Remove the affected origin from the Edge allowlist to suspend new sync requests. Preserve all database rows and investigate before enabling again. Keep the legacy app available. Never restore or reset the entire shared database for an Atlas incident. Provider logs and backups follow the host project's retention settings.
+
+## Historical checkpoint
+
+
 
 [Open the protected preview](https://atlas-lzah2pvz9-nhihadhassan-2432s-projects.vercel.app/) · [Local instructions](../../atlas/README.md) · [Release plan](PLAN.md)
 

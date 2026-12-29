@@ -1,244 +1,269 @@
-// Separate opt-in cloud workspace. Require a current Clerk session for all reads.
-import { ClerkProvider, SignInButton, useAuth, useClerk } from "@clerk/react";
-import { useEffect, useState, useRef } from "react";
-import { useAtlas } from "./context";
-import { uid, type Trip } from "./domain";
-import { parseImport } from "./transfer";
-type Remote = {
-  revision: number;
-  body: Trip;
-  id: string;
-  permission: "owner" | "editor" | "viewer";
-};
-const url = import.meta.env.VITE_ATLAS_SUPABASE_URL;
-const apiKey = import.meta.env.VITE_ATLAS_SUPABASE_KEY;
-export default function Cloud() {
-  return (
-    <ClerkProvider publishableKey={import.meta.env.VITE_ATLAS_CLERK_KEY}>
-      <Library />
-    </ClerkProvider>
-  );
+import { useEffect, useRef, useState } from "react";
+import { Cloud, CloudOff, RefreshCw } from "lucide-react";
+import { db, empty, type State } from "./store";
+import { library, same, reconcile, type Library } from "./merge";
+import { Sharing } from "./sharing";
+const endpoint =
+  "https://zgafubhzhxikuknihmnu.supabase.co/functions/v1/atlas-sync";
+import { useAuth, useClerk } from "@clerk/react";
+type Session = { subject: string; base: Library; revision: number };
+async function rpc(key: string, cmd: string, args: object = {}) {
+  const response = await fetch(endpoint, {
+    method: "POST",
+    cache: "no-store",
+    credentials: "omit",
+    headers: {
+      Authorization: "Bearer " + key,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({ cmd, args }),
+    signal: AbortSignal.timeout(15000),
+  });
+  if (!response.ok)
+    throw Error(
+      response.status === 401
+        ? "Sign in again to sync."
+        : response.status === 403
+          ? "Pilot limit reached or access removed."
+          : response.status === 429
+            ? "Sync limit reached. Changes stay here."
+            : response.status === 400 || response.status === 413
+              ? "Check plan size or invitation."
+              : "Sync unavailable. Retry when online.",
+    );
+  return response.json();
 }
-function Library() {
-  const { userId, isLoaded, getToken } = useAuth(),
-    { signOut } = useClerk();
-  const { data, update } = useAtlas();
-  const [rows, set] = useState<Remote[]>([]),
-    [message, say] = useState(""),
-    [ready, show] = useState(false);
-  const [target, choose] = useState(""),
-    [person, invite] = useState(""),
-    [code, token] = useState(""),
-    [role, permission] = useState("viewer");
-  const running = useRef(false);
-  async function rpc(action: string, params: object = {}) {
-    const auth = await getToken();
-    if (!auth) throw Error();
-    const res = await fetch(url + "/rest/v1/rpc/atlas_command", {
-      method: "POST",
-      headers: {
-        apikey: apiKey,
-        Authorization: "Bearer " + auth,
-        "Content-Type": "application/json",
-      },
-      cache: "no-store",
-      body: JSON.stringify({ action, ...params }),
-    });
-    if (!res.ok) throw Error();
-    return res.json();
+export function useSync(
+  data: State | undefined,
+  status: string,
+  apply: (s: State) => void,
+  toast: (s: string) => void,
+) {
+  const { userId, getToken, isLoaded } = useAuth();
+  const [offlineReady, offline] = useState(false);
+  useEffect(() => {
+    if ("serviceWorker" in navigator)
+      navigator.serviceWorker.ready
+        .then(() => offline(true))
+        .catch(() => offline(false));
+  }, []);
+  const active = useRef(userId);
+  active.current = userId;
+  async function call(cmd: string, args: object = {}) {
+    const key = await getToken();
+    if (!key || active.current !== userId)
+      throw Error("Sign in again to sync.");
+    return rpc(key, cmd, args);
   }
-  async function run(task: () => Promise<string>) {
-    if (running.current) return;
+  const [session, setSession] = useState<Session>(),
+    [label, say] = useState("On this device"),
+    [busy, setBusy] = useState(false),
+    [ready, setReady] = useState(false);
+  const retries = useRef(0);
+  const running = useRef(false),
+    latest = useRef(data),
+    saveState = useRef(status);
+  latest.current = data;
+  saveState.current = status;
+  useEffect(() => {
+    db.then((d) => d.get("data", "session"))
+      .then((s) => {
+        setSession(s);
+        setReady(true);
+      })
+      .catch(() => say("Storage unavailable"));
+  }, []);
+  async function sync() {
+    if (
+      !userId ||
+      (session && session.subject !== userId) ||
+      !ready ||
+      running.current ||
+      !latest.current ||
+      saveState.current !== "On this device"
+    )
+      return;
     running.current = true;
-    say("Connecting…");
+    setBusy(true);
+    say("Syncing…");
     try {
-      const msg = await task();
-      const next: Remote[] = await rpc("list");
-      parseImport(
-        JSON.stringify({
-          version: 1,
-          trips: next.map((r) => r.body),
-          saved: [],
-        }),
-      );
-      set(next);
-      show(true);
-      say(msg);
-    } catch {
-      show(false);
-      set([]);
+      const remote = await call(session ? "read" : "connect", {
+        base: session?.revision ?? -1,
+      });
+      if (remote.subject !== userId || active.current !== userId)
+        throw Error("Sign in again.");
+      const base = session?.base || empty;
+      const cloud = library(remote.snapshot ?? base);
+      const current = latest.current;
+      const { snapshot, conflicts } = reconcile(base, library(current), cloud);
+      let revision = remote.revision;
+      if (!same(snapshot, cloud)) {
+        const ack = await call("save", { snapshot, base: revision });
+        if (!ack.accepted) {
+          if (retries.current++ < 2)
+            window.setTimeout(() => void run.current(), 1200);
+          throw Error("Cloud changed. Retry if needed.");
+        }
+        revision = ack.revision;
+      }
+      const next = { revision, subject: remote.subject, base: snapshot };
+      const tx = (await db).transaction("data", "readwrite");
+      const disk = (await tx.store.get("local")) ?? empty;
+      if (
+        active.current !== userId ||
+        !same(disk, current) ||
+        saveState.current !== "On this device" ||
+        latest.current !== current
+      ) {
+        await tx.done;
+        if (
+          latest.current !== current ||
+          String(saveState.current) === "Saving…"
+        )
+          if (retries.current++ < 2)
+            window.setTimeout(() => void run.current(), 1200);
+        throw Error("Local edits pending. Refresh if another tab changed.");
+      }
+      const merged = { ...current, ...snapshot };
+      await tx.store.put(merged, "local");
+      await tx.store.put(next, "session");
+      await tx.done;
+      setSession(next);
+      apply(merged);
+      retries.current = 0;
+      say("Synced");
+      if (conflicts)
+        toast("Both versions saved. Compare the offline copy in My trips.");
+      return true;
+    } catch (error) {
       say(
-        "Could not sync. Your local plans are unchanged. Check access and retry.",
+        navigator.onLine
+          ? error instanceof Error
+            ? error.message
+            : "Sync failed"
+          : "Offline · Saved here",
       );
+      return false;
     } finally {
       running.current = false;
+      setBusy(false);
     }
   }
+  const run = useRef(sync);
+  run.current = sync;
   useEffect(() => {
-    set([]);
-    show(false);
-    if (userId) void run(async () => "");
-  }, [userId]);
-  if (!isLoaded) return <p>Checking session…</p>;
-  if (!userId)
-    return (
-      <SignInButton mode="modal">
-        <button className="outline">Sign in for cloud trips</button>
-      </SignInButton>
-    );
-  const remote = rows.find((r) => r.id === target),
-    local = data.trips.find((t) => t.id === target);
-  function push(t: Trip) {
     if (
-      !confirm(
-        "Share the whole plan, including notes and addresses, with its trip members? Tickets and archives stay local.",
-      )
+      !ready ||
+      !session ||
+      userId !== session.subject ||
+      !data ||
+      status !== "On this device"
     )
       return;
-    void run(async () => {
-      const prev = t.sync;
-      if (prev && prev.user !== userId)
-        return "This copy belongs to a different account.";
-      const { sync, ...body } = t;
-      const result = await rpc("write", {
-        pid: t.id,
-        base: prev?.revision || 0,
-        op: uid(),
-        payload: body,
-      });
-      if (result.conflict)
-        return "Cloud changed. Download a separate copy to compare before replacing anything.";
-      update({
-        trips: data.trips.map((v) =>
-          v.id === t.id
-            ? { ...v, sync: { user: userId!, revision: result.revision } }
-            : v,
-        ),
-      });
-      return "Uploaded revision " + result.revision;
-    });
-  }
-  function pull(row: Remote) {
-    if (
-      !confirm(
-        "Save a personal offline copy in this browser? It stays here after sign-out. Use only a trusted device.",
-      )
-    )
-      return;
-    const copy = !!local || row.permission === "viewer";
-    const next = {
-      ...row.body,
-      id: copy ? uid() : row.id,
-      sync: copy ? undefined : { user: userId!, revision: row.revision },
-      title: row.body.title + (copy ? " (copy)" : ""),
+    const dirty = !same(session.base, { trips: data.trips, saved: data.saved });
+    if (dirty)
+      say(navigator.onLine ? "Changes pending" : "Offline · Saved here");
+    const refresh = () => {
+      if (document.visibilityState === "visible" && navigator.onLine)
+        void run.current();
     };
-    update({ trips: [next, ...data.trips] });
-    say("Saved on this device.");
-  }
+    const offline = () => say("Offline · Saved here");
+    if (!navigator.onLine) offline();
+    const timer =
+      dirty || label === "On this device"
+        ? setTimeout(refresh, 750)
+        : undefined;
+    window.addEventListener("online", refresh);
+    window.addEventListener("offline", offline);
+    document.addEventListener("visibilitychange", refresh);
+    return () => {
+      clearTimeout(timer);
+      window.removeEventListener("online", refresh);
+      window.removeEventListener("offline", offline);
+      document.removeEventListener("visibilitychange", refresh);
+    };
+  }, [session, data, status, ready, userId]);
+  return {
+    session,
+    offlineReady,
+    label: session && !userId ? "Signed out · Saved here" : label,
+    busy,
+    ready,
+    sync,
+    userId,
+    isLoaded,
+    call,
+  };
+}
+export function CloudPanel({
+  cloud,
+  close,
+}: {
+  cloud: ReturnType<typeof useSync>;
+  close: () => void;
+}) {
+  const { session, label, busy, ready, sync, userId, isLoaded, call } = cloud;
+  const { openSignIn, signOut } = useClerk();
   return (
-    <section>
-      <h3>Cloud trips</h3>
-      <small>Manual sync · {userId}</small>
-      <p role="status">{message}</p>
-      <button onClick={() => run(async () => "Refreshed")}>Refresh</button>
-      <button onClick={() => signOut()}>Sign out</button>
-      {ready && (
+    <div className="syncPanel">
+      <h3>{session && userId ? <Cloud /> : <CloudOff />} Cloud sync</h3>
+      <p role="status">{label}</p>
+      <small>
+        {cloud.offlineReady ? "App ready offline" : "Offline app unavailable"} ·
+        Ticket files stay here
+      </small>
+      {!isLoaded ? (
+        <small>Sign-in needs a connection. You can still edit offline.</small>
+      ) : !userId ? (
+        <button
+          className="primary"
+          onClick={() => {
+            sessionStorage.setItem("atlasSigningIn", "1");
+            close();
+            openSignIn();
+          }}
+        >
+          Sign in to Atlas
+        </button>
+      ) : (
         <>
-          <select
-            aria-label="Select trip"
-            value={target}
-            onChange={(e) => choose(e.target.value)}
-          >
-            <option value="">Choose trip</option>
-            {rows
-              .filter((r) => !r.body.deleted)
-              .map((r) => (
-                <option key={r.id} value={r.id}>
-                  {r.body.title} · cloud v{r.revision}
-                </option>
-              ))}
-            {data.trips
-              .filter(
-                (t) =>
-                  !t.deleted &&
-                  !t.id.startsWith("legacy-") &&
-                  !rows.some((r) => r.id === t.id),
-              )
-              .map((t) => (
-                <option key={t.id} value={t.id}>
-                  {t.title} · local
-                </option>
-              ))}
-          </select>
-          {local && remote?.permission !== "viewer" && (
-            <button onClick={() => push(local)}>Upload local plan</button>
-          )}
-          {remote && (
-            <button onClick={() => pull(remote)}>Save cloud copy</button>
-          )}
-          {remote?.permission === "owner" && (
+          {session && session.subject !== userId ? (
+            <p>
+              These offline plans belong to another account. Use a separate
+              browser profile.
+            </p>
+          ) : session ? (
             <>
-              <input
-                placeholder="Recipient Clerk user ID"
-                aria-label="Recipient ID"
-                value={person}
-                onChange={(e) => invite(e.target.value)}
-              />
-              <select
-                value={role}
-                aria-label="Role"
-                onChange={(e) => permission(e.target.value)}
-              >
-                <option value="viewer">Viewer</option>
-                <option value="editor">Editor</option>
-              </select>
               <button
-                onClick={() =>
-                  run(
-                    async () =>
-                      "Private invite code: " +
-                      (await rpc("invite", {
-                        pid: target,
-                        payload: { subject: person, role },
-                      })),
-                  )
-                }
+                className="primary"
+                disabled={busy}
+                onClick={() => void sync()}
               >
-                Create invitation
+                <RefreshCw size={16} /> Sync now
               </button>
+              <Sharing subject={session.subject} call={call} />
+            </>
+          ) : (
+            <>
+              <small>
+                Use a trusted device. Merge all trips, including deleted plans,
+                addresses, notes and bookmarks. Offline copies stay after
+                sign-out. Tickets and raw backups stay local.
+              </small>
               <button
-                onClick={() =>
-                  run(async () => {
-                    await rpc("revoke", {
-                      pid: target,
-                      payload: { subject: person },
-                    });
-                    return "Access revoked";
-                  })
-                }
+                className="primary"
+                disabled={!ready || busy}
+                onClick={() => void sync()}
               >
-                Revoke
+                Enable sync on this device
               </button>
             </>
           )}
-          <input
-            placeholder="Invitation code"
-            aria-label="Invitation code"
-            value={code}
-            onChange={(e) => token(e.target.value)}
-          />
-          <button
-            onClick={() =>
-              run(async () => {
-                await rpc("accept", { op: code });
-                return "Invitation accepted";
-              })
-            }
-          >
-            Accept invitation
+          <button disabled={busy} onClick={() => void signOut()}>
+            Sign out
           </button>
         </>
       )}
-    </section>
+    </div>
   );
 }

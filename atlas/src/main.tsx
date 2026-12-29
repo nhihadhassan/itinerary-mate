@@ -1,5 +1,5 @@
 import { createRoot } from "react-dom/client";
-import { useEffect, useState, useRef, lazy, Suspense } from "react";
+import { useEffect, useState, useRef } from "react";
 import {
   BrowserRouter,
   Routes,
@@ -20,7 +20,6 @@ import {
   Map,
   Calendar,
   MapPin,
-  CloudOff,
   Download,
 } from "lucide-react";
 import { Discover, Surprise, AI, Preview, Customize } from "./discover";
@@ -29,12 +28,9 @@ import { empty, read, write, download, type State } from "./store";
 import { C, Sheet, useAtlas } from "./context";
 import { Import } from "./restore";
 import "./style.css";
-const Cloud = lazy(() => import("./cloud"));
-const cloudEnabled =
-  import.meta.env.VITE_ATLAS_CLERK_KEY &&
-  import.meta.env.VITE_ATLAS_SUPABASE_URL &&
-  import.meta.env.VITE_ATLAS_SUPABASE_KEY;
-function Header() {
+import { ClerkProvider, useClerk } from "@clerk/react";
+import { CloudPanel, useSync } from "./cloud";
+function Header({ cloud }: { cloud: ReturnType<typeof useSync> }) {
   const { pathname: p } = useLocation(),
     nav = useNavigate();
   const [dark, set] = useState(
@@ -42,6 +38,12 @@ function Header() {
   );
   const [open, show] = useState(false);
   const { data, status } = useAtlas();
+  useEffect(() => {
+    if (cloud.userId && sessionStorage.getItem("atlasSigningIn")) {
+      sessionStorage.removeItem("atlasSigningIn");
+      show(true);
+    }
+  }, [cloud.userId]);
   const trip = p.match(/^\/trips\/([^/]+)/)?.[0];
   const inside = trip && p != "/trips/new";
   const links = inside
@@ -124,9 +126,8 @@ function Header() {
       </header>
       {open && (
         <Sheet title="Profile" close={() => show(false)}>
-          <p>
-            <CloudOff /> {status}
-          </p>
+          {status !== "On this device" && <p>{status}</p>}
+          <CloudPanel cloud={cloud} close={() => show(false)} />
           <button className="outline" onClick={switchTheme}>
             {dark ? "Light mode" : "Dark mode"}
           </button>
@@ -143,11 +144,6 @@ function Header() {
             <Download /> Export my plans
           </button>
           <Import />
-          {cloudEnabled && (
-            <Suspense fallback="Loading…">
-              <Cloud />
-            </Suspense>
-          )}
           <Link to="/trips/sample/today" onClick={() => show(false)}>
             Preview a travel day
           </Link>
@@ -211,10 +207,33 @@ function App() {
     window.addEventListener("beforeunload", warn);
     return () => window.removeEventListener("beforeunload", warn);
   }, [status]);
+  const cloud = useSync(
+    data,
+    status,
+    (s) => {
+      current.current = s;
+      set(s);
+    },
+    toast,
+  );
+  const { signOut } = useClerk();
+  if (cloud.session && cloud.userId && cloud.session.subject !== cloud.userId)
+    return (
+      <main>
+        <h1>Different Atlas account</h1>
+        <p>
+          This device has another account’s offline plans. Use a separate
+          browser profile or sign back into the original account.
+        </p>
+        <button className="primary" onClick={() => void signOut()}>
+          Sign out
+        </button>
+      </main>
+    );
   if (!data) return <main>Opening Atlas…</main>;
   return (
     <C.Provider value={{ data, update, toast, status }}>
-      <Header />
+      <Header cloud={cloud} />
       {status.startsWith("Unsaved") && <div role="alert">{status}</div>}
       <Routes>
         <Route path="/" element={<Discover />} />
@@ -246,9 +265,14 @@ function App() {
   );
 }
 createRoot(document.getElementById("root")!).render(
-  <BrowserRouter>
-    <App />
-  </BrowserRouter>,
+  <ClerkProvider
+    publishableKey="pk_test_bm90ZWQtaWJleC02Njc5LmNsZXJrLmFjY291bnRzLmRldiQ"
+    telemetry={false}
+  >
+    <BrowserRouter>
+      <App />
+    </BrowserRouter>
+  </ClerkProvider>,
 );
 if (import.meta.env.PROD && "serviceWorker" in navigator)
   window.addEventListener("load", () =>

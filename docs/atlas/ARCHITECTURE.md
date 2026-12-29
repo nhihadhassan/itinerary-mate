@@ -1,5 +1,7 @@
 # Atlas · Technical design
 
+**Pilot update, 2026-12-29** — [Current deployment and limits](BUILD.md) take precedence over the original proposals below. Atlas has a dedicated Clerk development app and uses only the private atlas schema and atlas-sync Edge Function on rachel-tracker. The photography project is excluded. No new database instance or optional paid services were provisioned.
+
 [Requirements](README.md) · [Budgets](COSTS.md) · [Delivery](PLAN.md)
 
 ## Boundaries

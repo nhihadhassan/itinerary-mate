@@ -18,13 +18,17 @@ For the legacy origin, scripts/legacy-export.js is a read-only browser-side expo
 
 Deploy only the atlas directory for a source build. The existing protected snapshot used the contents of dist, plus headers and SPA rewrites from vercel.json. Do not use root deploy settings. Always check the team, preview protection, target and assigned aliases immediately after deployment. The first deployment of a new project can acquire production aliases. Keep a harmless holding page at the public alias. No production promotion until the owner pilot and privacy checks pass.
 
-## Cloud integration under development
+## Private cloud pilot
 
-No secrets or live environment variables are required for the local pilot. Leave VITE_ATLAS_CLERK_KEY, VITE_ATLAS_SUPABASE_URL and VITE_ATLAS_SUPABASE_KEY unset until the dedicated project passes isolation review. These variables are strictly for publishable browser values. Do not use a server key. The feature is a manual sync experiment in Profile. It is not an automatic outbox.
+The backend is bound exclusively to the rachel-tracker Supabase project, private atlas schema, and dedicated Atlas Clerk development instance. Never deploy to or share sign-in with the photography site. The browser uses only the publishable Clerk configuration and Edge URL. No Supabase browser API or service key is needed.
 
-For a future isolated environment, review db/atlas.sql in a disposable clone first. Use a single verified Clerk issuer, third-party JWT configuration, and explicit issuer/subject enrollments in atlas.pilot. Review RLS, function grants and payload validation with two independent accounts. The definer RPC controls access to shared plan JSON. Local ticket files and the archive are not sent by the supplied UI. All notes inside an uploaded plan can be read by its members. No sensitive information should be added to pilot plans. Saving a cloud copy intentionally creates a persistent personal copy, even after sign-out. Do not enable this prototype on a shared browser. No live migration has been executed.
+Open Profile, sign in, then enable sync on each trusted device. One browser profile supports one offline library. Signing out stops cloud access but leaves local plans and tickets accessible. Use a separate browser profile per traveller. Export before clearing site data. The export does not include tickets. The offline cache holds only static assets. The client saves IndexedDB changes before syncing, compares them with the last acknowledged snapshot, and checks again on foreground, reconnect or Sync now. Same-trip conflicts keep both copies. Shared copies are a separate, explicit publish and download flow. Revoking access cannot recall downloaded copies.
 
-The disabled provider path uses local routes, a text matcher and external map links. No Mapbox, R2 or model key is required. The DB reservation function is a tested primitive, not a deployed provider gateway. Do not enable paid endpoints without the [cost checks](../docs/atlas/COSTS.md).
+The schema source is supabase/migrations/20261229143956_atlas_private_sync.sql. Already applied via SQL to the designated project. Do not replay the initial migration or push unrelated project migrations. The atlas-sync Edge Function checks the Clerk signature, issuer, expiry, session and exact authorized origin. Supabase gateway JWT checking is disabled for this function only. Keep its internal verification mandatory. It uses the built-in server database connection with a fixed, parameterized call. Direct API roles have no grants. RLS with no policies is intentional.
+
+For each protected deployment, add only its exact new origin to the Edge allowlist. Verify authorization and offline recovery before retiring the previous origin. Local integration testing uses localhost or 127.0.0.1 on 5317 or 5318 and contacts the live Atlas backend only after opt-in. Use synthetic data. A production Clerk issuer requires a separate migration for existing development subjects. Never join identities by unverified email.
+
+The disabled provider path uses local routes, a text matcher and external map links. No Mapbox, R2 or model key is required. The DB reservation function is deployed with all optional meters disabled. Do not enable paid endpoints without the [cost checks](../docs/atlas/COSTS.md).
 
 ## Assets
 

@@ -93,3 +93,40 @@ test("motion and reduced motion", async ({ page }) => {
   await page.getByLabel("Dark mode").click();
   await expect(page.locator(".hero .night")).toHaveCSS("opacity", "1");
 });
+test("legacy dry run, undo and restore", async ({ page }) => {
+  await page.goto("/trips");
+  await page.getByLabel("Account", { exact: true }).click();
+  const backup = {
+    version: 2,
+    trips: Object.fromEntries(
+      ["japan", "peru", "portugal"].map((country) => [
+        country + "-2026",
+        {
+          title: country + " pilot",
+          activities: [{ title: "Station", day: 1 }],
+        },
+      ]),
+    ),
+  };
+  await page
+    .locator("dialog input[type=file]")
+    .setInputFiles({
+      name: "pilot.json",
+      mimeType: "application/json",
+      buffer: Buffer.from(JSON.stringify(backup)),
+    });
+  await expect(page.getByRole("dialog")).toContainText("3 plans · 3 entries");
+  await page.getByText("Import missing trips").click();
+  await page.getByText("Undo import").click();
+  await page.getByRole("button", { name: "Close", exact: true }).click();
+  await page.getByText("Recently deleted", { exact: true }).click();
+  await expect(page.getByRole("button", { name: /^Restore / })).toHaveCount(3);
+  await page
+    .getByRole("button", { name: /^Restore / })
+    .first()
+    .click();
+  await expect(page.getByRole("button", { name: /^Restore / })).toHaveCount(2);
+  await page.reload();
+  await page.getByText("Recently deleted", { exact: true }).click();
+  await expect(page.getByRole("button", { name: /^Restore / })).toHaveCount(2);
+});

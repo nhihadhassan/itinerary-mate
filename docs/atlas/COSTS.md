@@ -1,5 +1,7 @@
 # Atlas · Cost safeguards and operating plan
 
+**Pilot update, 2026-12-29** — [Current deployment and limits](BUILD.md) take precedence over the original proposals below. Atlas has a dedicated Clerk development app and uses only the private atlas schema and atlas-sync Edge Function on rachel-tracker. The photography project is excluded. No new database instance or optional paid services were provisioned.
+
 [PRD](README.md) · [Architecture](ARCHITECTURE.md) · [Launch checks](PLAN.md)
 
 **Target — US$0 incremental monthly cost during personal use.** This excludes subscriptions already being paid. It is a design target, not a guarantee. No account balances, plan assignments, billing dates, existing workloads or dashboards were verified or changed. The figures below are public reference points checked on 29 December 2026. Recheck before provisioning and at each plan change. Never assume the whole account allowance belongs to Atlas.

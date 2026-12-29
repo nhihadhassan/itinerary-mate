@@ -1,0 +1,4 @@
+project_id = "atlas"
+[functions.atlas-sync]
+# This endpoint verifies Atlas Clerk session tokens with the app-specific JWKS.
+verify_jwt = false

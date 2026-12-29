@@ -2,7 +2,7 @@
 
 [PRD](README.md) · [Visual targets](VISUAL.md) · [Architecture](ARCHITECTURE.md) · [Budget](COSTS.md) · [Review record](REVIEW.md)
 
-**Status — see the [first implementation checkpoint](BUILD.md) for delivered work and outstanding gates.** Deliver small reviewable changes on an isolated branch. Protect the existing app and release path. Use fixture providers through the first five packages. Estimate delivery after measuring the first art and accessibility pass. The main uncertainties are original art production, catalogue verification, mobile offline behavior and available shared capacity.
+**Status — see the [cloud pilot checkpoint](BUILD.md) for delivered work and outstanding gates.** Deliver small reviewable changes on an isolated branch. Protect the existing app and release path. Use fixture providers through the first five packages. Estimate delivery after measuring the first art and accessibility pass. The main uncertainties are original art production, catalogue verification, mobile offline behavior and available shared capacity.
 
 ## Work packages in dependency order
 
