@@ -845,7 +845,7 @@ dialog .primary {
 .planner .actions {
   margin: 22px 0 8px;
 }
-.entry button:nth-child(2) {
+.entry .what {
   display: block;
   text-align: left;
   flex: 1;
@@ -855,7 +855,7 @@ dialog .primary {
   display: block;
   color: var(--muted);
 }
-.entry button:first-child {
+.entry .tick {
   width: 44px;
   color: var(--muted);
 }
@@ -1666,4 +1666,42 @@ dialog {
 .siteFooter {
   text-align: center;
   padding: 0 var(--gap) 110px;
+}
+.entry .grip {
+  touch-action: none;
+  cursor: grab;
+  color: var(--muted);
+  flex: none;
+  min-width: 32px;
+}
+.entry.dragging {
+  opacity: 0.5;
+}
+.over {
+  outline: 2px dashed var(--blue);
+  outline-offset: -2px;
+}
+label.check {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+label.check input {
+  width: 22px;
+  height: 22px;
+  flex: none;
+}
+.replan .step {
+  justify-content: center;
+  white-space: nowrap;
+}
+.replan {
+  border-top: 1px solid var(--line);
+  margin-top: 18px;
+  padding-top: 18px;
+}
+.entry a[aria-label="Directions"],
+dialog button[aria-label="Close"] {
+  min-width: 44px;
+  flex: none;
 }

@@ -8,8 +8,12 @@ import {
   current,
   blank,
   dayAt,
+  move,
+  nudge,
+  replan,
+  countries,
 } from "../src/domain.ts";
-import { parseImport } from "../src/transfer.ts";
+import { parseImport, reconciliation } from "../src/transfer.ts";
 test("duration edits preserve all stops, notes and original route", () => {
   const r = routes[0],
     s = adjust(r, 11),
@@ -87,4 +91,84 @@ test("v1 only import and malformed backups", () => {
       }),
     ),
   );
+});
+test("catalogue ids are unique and ideas fill every day", () => {
+  assert.equal(new Set(routes.map((r) => r.id)).size, routes.length);
+  for (const r of routes) {
+    assert.ok(countries.includes(r.country), r.id);
+    assert.equal(r.ideas.length, days(r), r.id);
+  }
+  assert.ok(routes.some((r) => days(r) >= 21));
+});
+test("reordering keeps every stop and never moves a timed one", () => {
+  const t = createTrip(routes[1]);
+  const [a, b] = ["a", "b"].map((id) => ({
+    id,
+    day: 1,
+    title: id,
+    time: "",
+    address: "",
+  }));
+  t.items = [a, b];
+  assert.deepEqual(
+    nudge(t, "b", -1).map((i) => i.id),
+    ["b", "a"],
+  );
+  assert.equal(nudge(t, "a", -1), t.items);
+  assert.equal(move(t.items, "a", 2).find((i) => i.id === "a").day, 2);
+  t.items = [{ ...a, time: "09:00" }, b];
+  assert.equal(nudge(t, "a", 1), t.items);
+});
+test("replanning protects bookings and can be reversed", () => {
+  const t = createTrip(routes[0]);
+  const booked = t.items.find((i) => i.day === 4);
+  booked.locked = true;
+  const short = replan(t, 11);
+  assert.equal(days(short.trip), 11);
+  assert.equal(short.trip.stops[0].nights, 4);
+  assert.equal(short.trip.items.find((i) => i.id === booked.id).day, 4);
+  assert.equal(short.displaced.length, 3);
+  assert.equal(short.trip.items.length, t.items.length);
+  assert.ok(short.trip.stops.every((s) => !("min" in s)));
+  const again = replan(short.trip, 14);
+  assert.equal(again.restored.length, 3);
+  assert.equal(again.trip.items.filter((i) => !i.day).length, 0);
+  assert.equal(replan(t, 5), null);
+});
+test("pace changes how full each day is", () => {
+  const r = routes[0];
+  const relaxed = createTrip(r, adjust(r, 14), "", "Relaxed");
+  assert.equal(relaxed.items.filter((i) => !i.day).length, 4);
+  const packed = createTrip(r, adjust(r, 11), "", "Packed");
+  assert.equal(packed.items.filter((i) => !i.day).length, 0);
+});
+test("import totals are exact per currency and flag a mismatch", () => {
+  const expense = (amount, currency) => ({
+    amount,
+    currency,
+    cadEquivalent: amount,
+  });
+  const [c] = reconciliation(
+    JSON.stringify({
+      version: 2,
+      trips: {
+        "portugal-2026": {
+          title: "Portugal",
+          activities: [{ estimatedCost: 10, currency: "EUR" }],
+          hotels: [{}],
+          actuals: {
+            sourceTotalCad: 5,
+            expenses: [
+              expense(0.1, "EUR"),
+              expense(0.2, "EUR"),
+              expense(3, "CAD"),
+            ],
+          },
+        },
+      },
+    }),
+  );
+  assert.ok(c.lines.includes("3 expenses: EUR 0.30, CAD 3.00"));
+  assert.match(c.warnings[0], /CAD 3\.30 but the old app states CAD 5\.00/);
+  assert.match(c.warnings[1], /1 hotels/);
 });

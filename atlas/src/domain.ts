@@ -1,4 +1,10 @@
-export type Stop = { name: string; nights: number; locked?: boolean };
+export type Stop = {
+  name: string;
+  nights: number;
+  locked?: boolean;
+  min?: number;
+  want?: number;
+};
 export type Entry = {
   id: string;
   day: number;
@@ -30,13 +36,29 @@ export type Trip = Route & {
   deleted?: number;
   sync?: { user: string; revision: number };
 };
-export const countries = ["Japan", "Peru", "Portugal", "Vietnam", "Slovenia"];
+export const countries = [
+  "Japan",
+  "Peru",
+  "Portugal",
+  "Vietnam",
+  "Slovenia",
+  "Italy",
+  "Morocco",
+  "Iceland",
+  "Thailand",
+  "Canada",
+];
 const zones = [
   "Asia/Tokyo",
   "America/Lima",
   "Europe/Lisbon",
   "Asia/Ho_Chi_Minh",
   "Europe/Ljubljana",
+  "Europe/Rome",
+  "Africa/Casablanca",
+  "Atlantic/Reykjavik",
+  "Asia/Bangkok",
+  "America/Edmonton",
 ];
 function route(
   id: string,
@@ -188,6 +210,66 @@ export const routes = [
     [3, 1, 2],
     "Alfama street photography|Belém bakeries|Graça sunset|University hill|Ribeira at dusk|Bolhão market|Foz coastline",
   ),
+  route(
+    "italy",
+    "Italy by rail",
+    5,
+    "Cultural",
+    "Spring",
+    "Rome|Florence|Venice",
+    [4, 3, 3],
+    "Forum and Palatine|Pantheon walk|Vatican Museums|Trastevere evening|Duomo and Baptistery|Uffizi Gallery|Oltrarno workshops|Rialto market|Grand Canal by boat|Dorsoduro wander|Cannaregio at dusk",
+  ),
+  route(
+    "adriatic",
+    "Ljubljana to Venice",
+    4,
+    "Slow",
+    "Autumn",
+    "Ljubljana|Trieste|Venice",
+    [3, 2, 3],
+    "Riverside walk|Central market|Castle hill|Piazza Unità|Miramare Castle|Old cafés|Cannaregio at dusk|Rialto market|Dorsoduro wander",
+  ),
+  route(
+    "morocco",
+    "Medinas and desert",
+    6,
+    "Adventure",
+    "Autumn",
+    "Marrakech|Merzouga|Fes",
+    [3, 2, 3],
+    "Jemaa el-Fnaa|Majorelle Garden|Medina souks|Erg Chebbi dunes|Desert camp|Fes el-Bali|Tanneries viewpoint|Madrasa visit|Panorama walk",
+  ),
+  route(
+    "iceland",
+    "Iceland south coast",
+    7,
+    "Scenic",
+    "Summer",
+    "Reykjavík|Vík|Höfn|Reykjavík",
+    [2, 2, 2, 1],
+    "Old harbour|Golden Circle drive|Seljalandsfoss|Black sand beach|Glacier viewpoints|Jökulsárlón lagoon|Diamond Beach|Return along the coast",
+  ),
+  route(
+    "thailand",
+    "Three slow weeks in Thailand",
+    8,
+    "Slow",
+    "Winter",
+    "Bangkok|Chiang Mai|Koh Lanta",
+    [5, 8, 9],
+    "Old city temples|Chao Phraya boat|Chinatown food walk|Weekend market|Canal tour|Old city walk|Doi Suthep|Cooking class|Nimman cafés|Night bazaar|Craft villages|Doi Inthanon|Free morning|Long Beach|Old Town pier|Island boat day|Snorkelling|National park walk|Quiet beach day|Sunset swim|Free day|Seafood dinner|Last swim",
+  ),
+  route(
+    "rockies",
+    "Canadian Rockies",
+    9,
+    "Hiking",
+    "Summer",
+    "Calgary|Banff|Jasper",
+    [1, 4, 3],
+    "Riverside pathway|Banff townsite|Lake Louise|Moraine Lake|Johnston Canyon|Icefields Parkway|Maligne Lake|Athabasca Falls|Pyramid Lake",
+  ),
 ];
 export const days = (r: Route) => r.stops.reduce((n, s) => n + s.nights, 1);
 export const uid = () => crypto.randomUUID();
@@ -222,17 +304,23 @@ export function adjust(r: Route, length: number) {
   if (!Number.isInteger(length) || length < 1 || length > 366) return null;
   const touched = new Set<Stop>();
   while (delta) {
-    const eligible = stops.filter(
+    let eligible = stops.filter(
       (s) =>
-        !s.locked && (delta > 0 || s.nights > (stops.length === 1 ? 0 : 1)),
+        !s.locked &&
+        (delta > 0 ||
+          s.nights > Math.max(s.min ?? 0, stops.length === 1 ? 0 : 1)),
     );
     if (!eligible.length) return null;
+    // Extra nights go first to stops that have ideas waiting for a day.
+    const waiting = eligible.filter((s) => (s.want ?? 0) > 0);
+    if (delta > 0 && waiting.length) eligible = waiting;
     if (eligible.every((s) => touched.has(s))) touched.clear();
     const target = eligible
       .filter((s) => !touched.has(s))
       .sort((a, b) => Math.sign(delta) * (a.nights - b.nights))[0];
     touched.add(target);
     target.nights += Math.sign(delta);
+    if (delta > 0 && target.want) target.want--;
     delta -= Math.sign(delta);
   }
   return stops;
@@ -272,6 +360,17 @@ export function createTrip(
     start += s.nights;
     original += before;
   });
+  if (pace === "Relaxed")
+    for (const i of items) if (i.day && i.day % 3 === 0) i.day = 0;
+  if (pace === "Packed") {
+    let first = 1;
+    stops.forEach((s, n) => {
+      const length = s.nights + Number(n === stops.length - 1);
+      const spare = items.filter((i) => !i.day && i.address === s.name);
+      spare.slice(0, length).forEach((i, j) => (i.day = first + j));
+      first += s.nights;
+    });
+  }
   return { ...r, stops, date, pace, interests, source: r.id, id: uid(), items };
 }
 export function blank(
@@ -332,4 +431,85 @@ export function ordered(t: Trip, d: number) {
   return t.items
     .filter((i) => i.day === d)
     .sort((a, b) => (a.time || "99").localeCompare(b.time || "99"));
+}
+// A booking, a timed stop or a finished stop must not be moved by replanning.
+export const fixed = (i: Entry) => Boolean(i.locked || i.done || i.time);
+export function move(items: Entry[], id: string, day: number, before?: string) {
+  const item = items.find((i) => i.id === id);
+  if (!item || before === id) return items;
+  const rest = items.filter((i) => i.id !== id);
+  const at = rest.findIndex((i) => i.id === before);
+  rest.splice(at < 0 ? rest.length : at, 0, { ...item, day });
+  return rest;
+}
+export function nudge(t: Trip, id: string, step: -1 | 1) {
+  const item = t.items.find((i) => i.id === id);
+  if (!item || item.time) return t.items;
+  const list = ordered(t, item.day).filter((i) => !i.time);
+  const other = list[list.findIndex((i) => i.id === id) + step];
+  if (!other) return t.items;
+  return step < 0
+    ? move(t.items, id, item.day, other.id)
+    : move(t.items, other.id, item.day, id);
+}
+function spans(stops: Stop[]) {
+  let start = 1;
+  return stops.map((s, i) => {
+    const span = { start, length: s.nights + Number(i === stops.length - 1) };
+    start += s.nights;
+    return span;
+  });
+}
+export function replan(t: Trip, length: number) {
+  const before = spans(t.stops);
+  const place = (day: number) =>
+    before.findIndex((s) => day >= s.start && day < s.start + s.length);
+  const stops = adjust(
+    {
+      ...t,
+      stops: t.stops.map((s, n) => ({
+        ...s,
+        // A city visited twice claims its waiting ideas only once.
+        want:
+          t.stops.findIndex((v) => v.name === s.name) === n
+            ? t.items.filter((i) => !i.day && !fixed(i) && i.address === s.name)
+                .length
+            : 0,
+        min: Math.max(
+          0,
+          ...t.items
+            .filter((i) => i.day && fixed(i) && place(i.day) === n)
+            .map(
+              (i) =>
+                i.day - before[n].start + 1 - Number(n === t.stops.length - 1),
+            ),
+        ),
+      })),
+    },
+    length,
+  )?.map(({ min, want, ...s }) => s);
+  if (!stops) return null;
+  const after = spans(stops);
+  const displaced: Entry[] = [];
+  const items = t.items.map((i) => {
+    if (!i.day) return i;
+    const n = place(i.day),
+      offset = i.day - before[n].start;
+    if (offset < after[n].length) return { ...i, day: after[n].start + offset };
+    displaced.push(i);
+    return { ...i, day: 0 };
+  });
+  // Added days take back unscheduled ideas saved for the same stop.
+  const restored: Entry[] = [];
+  after.forEach((s, n) => {
+    for (let j = before[n].length; j < s.length; j++) {
+      const at = items.findIndex(
+        (i) => !i.day && !fixed(i) && i.address === stops[n].name,
+      );
+      if (at < 0) return;
+      items[at] = { ...items[at], day: s.start + j };
+      restored.push(items[at]);
+    }
+  });
+  return { trip: { ...t, stops, items }, displaced, restored };
 }

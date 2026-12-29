@@ -1,5 +1,15 @@
 # Atlas · Production phone pilot · 2026-12-29
 
+## Planning update · built, not yet deployed
+
+- Drag stops to reorder or onto another day, with arrow keys and Move earlier / Move later as alternatives. Timed stops stay in time order.
+- Trip settings → Change length previews night changes and displaced stops, with undo. Booked, timed and finished stops keep their place in their city.
+- Relaxed leaves every third day free. Packed adds displaced ideas back as a second stop.
+- 18 unreviewed sample routes across 10 countries, including a multi-country route and a three-week route.
+- Import preview shows activity and currency totals read from the original export.
+
+Remaining gates are in [owner checks](OWNER-CHECKS.md).
+
 [Open Atlas](https://atlas.nhihadhassan.ca) · [Deployment](https://vercel.com/nhihadhassan-2432s-projects/atlas/dpl_286Rb2Z5CXSx9vDisfWcms7mqHib)
 
 The dedicated Atlas production Clerk instance uses the secondary application setting. Clerk API, account portal and email DNS are scoped to Atlas. The web CNAME points to the Atlas Vercel project. Production access is public for browsing. Cloud sync requires an Atlas session, the production origin and explicit enablement. Only rachel-tracker hosts the private schema and function. Development identities cannot sync here. The migration check found zero cloud libraries at cutover.

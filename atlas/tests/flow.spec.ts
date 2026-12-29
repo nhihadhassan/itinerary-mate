@@ -108,14 +108,13 @@ test("legacy dry run, undo and restore", async ({ page }) => {
       ]),
     ),
   };
-  await page
-    .locator("dialog input[type=file]")
-    .setInputFiles({
-      name: "pilot.json",
-      mimeType: "application/json",
-      buffer: Buffer.from(JSON.stringify(backup)),
-    });
+  await page.locator("dialog input[type=file]").setInputFiles({
+    name: "pilot.json",
+    mimeType: "application/json",
+    buffer: Buffer.from(JSON.stringify(backup)),
+  });
   await expect(page.getByRole("dialog")).toContainText("3 plans · 3 entries");
+  await expect(page.getByRole("dialog")).toContainText("Totals to check");
   await page.getByText("Import missing trips").click();
   await page.getByText("Undo import").click();
   await page.getByRole("button", { name: "Close", exact: true }).click();
@@ -138,4 +137,53 @@ test("privacy policy opens signed out", async ({ page }) => {
   ).toBeVisible();
   await page.reload();
   await expect(page).toHaveTitle("Atlas · Privacy");
+});
+test("reorder, move to a day and change trip length", async ({ page }) => {
+  await page.goto("/trips/new");
+  await page.getByLabel("Where to?").fill("Reorder");
+  await page.getByText("Create trip").click();
+  for (const name of ["First", "Second"]) {
+    await page.getByText("Add stop").click();
+    await page.getByLabel("Title").fill(name);
+    await page.getByText("Save stop").click();
+  }
+  const titles = page.locator(".entry b");
+  await expect(titles).toHaveText(["First", "Second"]);
+  await page.getByRole("button", { name: "Move Second" }).press("ArrowUp");
+  await expect(titles).toHaveText(["Second", "First"]);
+  const drag = async (name: string, to: string) => {
+    const from = (await page
+      .getByRole("button", { name: "Move " + name })
+      .boundingBox())!;
+    const end = (await page.locator(to).boundingBox())!;
+    await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(end.x + end.width / 2, end.y + end.height / 2, {
+      steps: 6,
+    });
+    await page.mouse.up();
+  };
+  await drag("First", ".entry >> nth=0");
+  await expect(titles).toHaveText(["First", "Second"]);
+  await drag("Second", '[data-drop="day:2"]');
+  await expect(titles).toHaveText(["First"]);
+  await page.getByRole("button", { name: "Day 2", exact: true }).click();
+  await expect(titles).toHaveText(["Second"]);
+  await page.locator("button.back").click();
+  for (let i = 0; i < 6; i++)
+    await page.getByRole("button", { name: "Fewer days" }).click();
+  await expect(page.getByRole("dialog")).toContainText(
+    "To Unscheduled: Second",
+  );
+  await page.getByText("Apply new length").click();
+  await expect(page.locator(".banner strong")).toContainText("of 1");
+  await page.getByRole("button", { name: "Undo" }).click();
+  await expect(page.locator(".banner strong")).toContainText("of 7");
+});
+test("new destinations open and show a route", async ({ page }) => {
+  await page.goto("/destinations/morocco");
+  await page.getByRole("link", { name: /Medinas and desert/ }).click();
+  await expect(
+    page.getByRole("heading", { name: "Medinas and desert" }),
+  ).toBeVisible();
 });

@@ -125,3 +125,65 @@ export function parseImport(raw: string): {
     JSON.stringify({ version: 1, trips, saved: [], archive: raw }),
   );
 }
+
+export type Check = {
+  title: string;
+  lines: string[];
+  warnings: string[];
+};
+const money = (rows: any[], amount: string) => {
+  const sums: Record<string, number> = {};
+  for (const r of rows) {
+    const value = Number(r?.[amount]);
+    if (value)
+      sums[r.currency] = (sums[r.currency] || 0) + Math.round(value * 100);
+  }
+  return Object.entries(sums)
+    .map(([c, v]) => c + " " + (v / 100).toFixed(2))
+    .join(", ");
+};
+// Reads totals straight from an original export, to compare with the old app.
+export function reconciliation(raw: string): Check[] {
+  const input = JSON.parse(raw);
+  const src = input["itinerary-mate-v2"] ?? input;
+  const v = typeof src === "string" ? JSON.parse(src) : src;
+  if (v.version !== 2 || !v.trips) return [];
+  return Object.values<any>(v.trips).map((r) => {
+    const lines: string[] = [],
+      warnings: string[] = [];
+    const list = (k: string) => (Array.isArray(r[k]) ? r[k] : []);
+    const activities = list("activities");
+    lines.push(activities.length + " activities");
+    const planned = money(activities, "estimatedCost");
+    if (planned) lines.push("Planned costs: " + planned);
+    const spent = r.actuals?.expenses;
+    if (Array.isArray(spent) && spent.length) {
+      lines.push(spent.length + " expenses: " + money(spent, "amount"));
+      const cad =
+        spent.reduce(
+          (n: number, e: any) =>
+            n + Math.round(Number(e.cadEquivalent || 0) * 100),
+          0,
+        ) / 100;
+      const stated = Number(r.actuals.sourceTotalCad);
+      lines.push("Spent, converted: CAD " + cad.toFixed(2));
+      if (stated && Math.abs(stated - cad) >= 0.05)
+        warnings.push(
+          "Expenses add to CAD " +
+            cad.toFixed(2) +
+            " but the old app states CAD " +
+            stated.toFixed(2),
+        );
+    }
+    const extras = (["flights", "hotels", "attachments"] as const)
+      .filter((k) => list(k).length)
+      .map((k) => list(k).length + " " + k);
+    if (extras.length || spent?.length)
+      warnings.push(
+        "Costs" +
+          (extras.length ? ", " + extras.join(", ") : "") +
+          " are kept in the original archive but not shown in Atlas.",
+      );
+    return { title: String(r.title), lines, warnings };
+  });
+}

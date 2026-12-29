@@ -18,9 +18,9 @@ export function Art({ country, photo }: { country: string; photo?: number }) {
     return (
       <div
         aria-hidden
-        className={"art " + (i < 0 ? "unknown" : "world")}
+        className={"art " + (i < 0 || i > 4 ? "unknown" : "world")}
         style={
-          i > 0
+          i > 0 && i <= 4
             ? {
                 backgroundPosition:
                   ((i - 1) % 2) * 100 + "% " + (i > 2 ? 100 : 0) + "%",

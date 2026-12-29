@@ -14,6 +14,10 @@ import {
   Check,
   MoreHorizontal,
   Undo2,
+  GripVertical,
+  ArrowUp,
+  ArrowDown,
+  Minus,
 } from "lucide-react";
 import { useAtlas, Sheet, Back } from "./context";
 import { Art, Scene } from "./art";
@@ -33,6 +37,10 @@ import {
   clock,
   blank,
   example,
+  move,
+  nudge,
+  replan,
+  fixed,
   type Trip,
   type Entry,
 } from "./domain";
@@ -321,6 +329,36 @@ function Planner({
       alive = false;
     };
   }, [key]);
+  const [drag, lift] = useState<string>(),
+    [over, hover] = useState<string>();
+  const target = (x: number, y: number) =>
+    document.elementFromPoint(x, y)?.closest<HTMLElement>("[data-drop]")
+      ?.dataset.drop;
+  function drop(to?: string) {
+    const item = t.items.find((i) => i.id === drag);
+    lift(undefined);
+    hover(undefined);
+    if (!item || !to) return;
+    const [kind, value] = to.split(":");
+    const other = t.items.find((i) => i.id === value);
+    if (kind === "day") {
+      if (Number(value) === item.day) return;
+      save({ ...t, items: move(t.items, item.id, Number(value)) });
+      toast("Moved to Day " + value);
+    } else if (other && other.id !== item.id) {
+      if (item.time || other.time)
+        return toast("Timed stops stay in time order");
+      const down =
+        list.findIndex((i) => i.id === item.id) <
+        list.findIndex((i) => i.id === other.id);
+      const before = down ? list[list.indexOf(other) + 1]?.id : other.id;
+      save({ ...t, items: move(t.items, item.id, d, before) });
+    }
+  }
+  function reorder(id: string, step: -1 | 1) {
+    const items = nudge(t, id, step);
+    if (items !== t.items) save({ ...t, items });
+  }
   function add() {
     change({
       id: uid(),
@@ -510,12 +548,16 @@ function Planner({
                   {dayList(t).map((name, i) => (
                     <button
                       key={i}
+                      data-drop={"day:" + (i + 1)}
                       ref={(el) => {
                         if (el && d === i + 1)
                           el.parentElement!.scrollLeft =
                             el.offsetLeft - el.parentElement!.clientWidth / 2;
                       }}
-                      className={d === i + 1 ? "sel" : ""}
+                      className={
+                        (d === i + 1 ? "sel" : "") +
+                        (over === "day:" + (i + 1) ? " over" : "")
+                      }
                       onClick={() => {
                         set(i + 1);
                         query({ day: String(i + 1) }, { replace: true });
@@ -537,18 +579,51 @@ function Planner({
                 ? [...ordered(t, 0), ...t.items.filter((i) => i.day)]
                 : list
               ).map((i) => (
-                <div key={i.id} className="entry">
+                <div
+                  key={i.id}
+                  data-drop={places ? undefined : "item:" + i.id}
+                  className={
+                    "entry" +
+                    (drag === i.id ? " dragging" : "") +
+                    (over === "item:" + i.id ? " over" : "")
+                  }
+                >
+                  {!places && (
+                    <button
+                      className="grip"
+                      aria-label={"Move " + i.title}
+                      title="Drag, or use the up and down arrow keys"
+                      onPointerDown={(e) => {
+                        e.currentTarget.setPointerCapture(e.pointerId);
+                        lift(i.id);
+                      }}
+                      onPointerMove={(e) =>
+                        drag && hover(target(e.clientX, e.clientY))
+                      }
+                      onPointerUp={(e) => drop(target(e.clientX, e.clientY))}
+                      onPointerCancel={() => drop()}
+                      onKeyDown={(e) => {
+                        if (e.key !== "ArrowUp" && e.key !== "ArrowDown")
+                          return;
+                        e.preventDefault();
+                        reorder(i.id, e.key === "ArrowUp" ? -1 : 1);
+                      }}
+                    >
+                      <GripVertical />
+                    </button>
+                  )}
                   <button
                     aria-label={i.done ? "Restore" : "Complete"}
                     onClick={() => item({ ...i, done: !i.done })}
-                    className={i.done ? "checked" : ""}
+                    className={i.done ? "tick checked" : "tick"}
                   >
                     <Check />
                   </button>
-                  <button onClick={() => change(i)}>
+                  <button className="what" onClick={() => change(i)}>
                     <b>{i.title}</b>
                     <small>
                       {places && i.day ? "Day " + i.day + " · " : ""}
+                      {i.locked && "Booked · "}
                       {clock(i.time)} {i.address}
                     </small>
                   </button>
@@ -607,6 +682,7 @@ function Planner({
                 day: Number(f.get("day")),
                 time: String(f.get("time")),
                 note: String(f.get("note")),
+                locked: f.has("locked") || undefined,
               });
             }}
           >
@@ -642,6 +718,34 @@ function Planner({
               Notes
               <textarea name="note" defaultValue={edit.note} />
             </label>
+            <label className="check">
+              <input
+                type="checkbox"
+                name="locked"
+                defaultChecked={edit.locked}
+              />
+              Booked · keep this day when replanning
+            </label>
+            {edit.day > 0 &&
+              !edit.time &&
+              t.items.some((i) => i.id === edit.id) && (
+                <div className="chips">
+                  {([-1, 1] as const).map((step) => (
+                    <button
+                      key={step}
+                      type="button"
+                      className="outline"
+                      onClick={() => {
+                        reorder(edit.id, step);
+                        change(undefined);
+                      }}
+                    >
+                      {step < 0 ? <ArrowUp /> : <ArrowDown />}
+                      {step < 0 ? "Move earlier" : "Move later"}
+                    </button>
+                  ))}
+                </div>
+              )}
             <button className="primary">Save stop</button>
             <button type="button" onClick={() => item(edit, true)}>
               Remove
@@ -655,6 +759,18 @@ function Planner({
             onSubmit={(e) => {
               e.preventDefault();
               const f = new FormData(e.currentTarget);
+              const booked = t.items.filter((i) => i.day && fixed(i));
+              if (
+                t.date &&
+                String(f.get("date")) !== t.date &&
+                booked.length &&
+                !confirm(
+                  "These booked or timed stops will move with the new date:\n" +
+                    booked.map((i) => "• " + i.title).join("\n") +
+                    "\nCheck the bookings before relying on it.",
+                )
+              )
+                return;
               save({
                 ...t,
                 title: String(f.get("title")),
@@ -688,8 +804,77 @@ function Planner({
               </button>
             )}
           </form>
+          <Replan
+            trip={t}
+            apply={(v) => {
+              save(v);
+              set(Math.min(d, days(v)));
+              show(false);
+              toast("Trip length changed. Undo is below the plan.");
+            }}
+          />
         </Sheet>
       )}
     </>
+  );
+}
+function Replan({ trip, apply }: { trip: Trip; apply: (t: Trip) => void }) {
+  const [length, size] = useState(days(trip));
+  const next = length === days(trip) ? undefined : replan(trip, length);
+  return (
+    <section className="replan">
+      <h3>Change length</h3>
+      <div className="step">
+        <button
+          type="button"
+          aria-label="Fewer days"
+          disabled={length <= 1}
+          onClick={() => size(length - 1)}
+        >
+          <Minus />
+        </button>
+        {length} days
+        <button
+          type="button"
+          aria-label="More days"
+          disabled={length >= 366}
+          onClick={() => size(length + 1)}
+        >
+          <Plus />
+        </button>
+      </div>
+      {next === null && (
+        <p>Booked, timed or finished stops don’t fit in {length} days.</p>
+      )}
+      {next && (
+        <>
+          {next.trip.stops.map(
+            (s, i) =>
+              s.nights !== trip.stops[i].nights && (
+                <p key={i}>
+                  {s.name}: {trip.stops[i].nights} → {s.nights} nights
+                </p>
+              ),
+          )}
+          {next.displaced.length > 0 && (
+            <p>
+              To Unscheduled: {next.displaced.map((i) => i.title).join(", ")}
+            </p>
+          )}
+          {next.restored.length > 0 && (
+            <p>
+              Back on the plan: {next.restored.map((i) => i.title).join(", ")}
+            </p>
+          )}
+          <button
+            type="button"
+            className="primary"
+            onClick={() => apply(next.trip)}
+          >
+            Apply new length
+          </button>
+        </>
+      )}
+    </section>
   );
 }

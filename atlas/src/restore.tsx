@@ -1,9 +1,10 @@
 import { useAtlas } from "./context";
 import { useState } from "react";
-import { parseImport } from "./transfer";
+import { parseImport, reconciliation, type Check } from "./transfer";
 export function Import() {
   const { data, update, toast } = useAtlas(),
     [result, set] = useState<ReturnType<typeof parseImport>>();
+  const [checks, check] = useState<Check[]>([]);
   const [undo, remember] = useState<{
     ids: string[];
     saved: string[];
@@ -20,9 +21,12 @@ export function Import() {
             const file = e.target.files?.[0];
             if (!file) return;
             set(undefined);
+            check([]);
             try {
               if (file.size > 12000000) throw Error();
-              set(parseImport(await file.text()));
+              const raw = await file.text();
+              set(parseImport(raw));
+              check(reconciliation(raw));
             } catch {
               toast("Invalid or unsupported backup");
             }
@@ -65,6 +69,22 @@ export function Import() {
             If sync is on, imported plans will sync. Original archives stay
             here.
           </p>
+          {checks.length > 0 && (
+            <section aria-label="Totals to check">
+              <h3>Totals to check</h3>
+              <p>Compare these with the old app before importing.</p>
+              {checks.map((c) => (
+                <p key={c.title}>
+                  <b>{c.title}</b>
+                  {[...c.lines, ...c.warnings].map((line) => (
+                    <small key={line} style={{ display: "block" }}>
+                      {line}
+                    </small>
+                  ))}
+                </p>
+              ))}
+            </section>
+          )}
           <button
             className="primary"
             onClick={() => {
