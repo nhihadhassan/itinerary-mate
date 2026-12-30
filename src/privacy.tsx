@@ -12,7 +12,7 @@ export function Privacy() {
     <main className="legal">
       <a href="/">← Back to Atlas</a>
       <h1>Privacy policy</h1>
-      <p className="muted">Effective December 29, 2026</p>
+      <p className="muted">Effective December 30, 2026</p>
       <p>
         Atlas is a small, personal trip planner run by Nhihad Hassan for
         themself and invited friends. This page says what it keeps, where it
@@ -77,6 +77,12 @@ export function Privacy() {
         <li>Clerk handles accounts and sign-in emails.</li>
         <li>Supabase runs sync and stores synced and shared plans.</li>
         <li>Google handles Google sign-in if you choose it.</li>
+        <li>
+          The street map uses OpenStreetMap tiles. OpenStreetMap receives
+          map tile locations, your IP address and the Atlas site origin when
+          your browser loads the map. Choose Offline overview to use the
+          bundled map without requesting street tiles.
+        </li>
         <li>
           If you open a stop’s map link, its address is sent to Google Maps or
           the site you linked.

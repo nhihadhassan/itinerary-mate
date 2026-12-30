@@ -1069,7 +1069,7 @@ function Planner({
             </div>
           )}
         </section>
-        {map && !sample ? (
+        {map ? (
           <Suspense
             fallback={
               <section className="geographic-map" aria-busy="true">
@@ -1077,7 +1077,7 @@ function Planner({
               </section>
             }
           >
-            <GeographicMap trip={t} day={d} select={change} />
+            <GeographicMap key={t.id} trip={t} day={d} select={change} />
           </Suspense>
         ) : !sample &&
           !places &&
