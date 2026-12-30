@@ -696,6 +696,25 @@ export function ordered(t: Trip, d: number) {
     ),
   ];
 }
+export function entryKind(
+  entry: Entry,
+): "flight" | "lodging" | "task" | "place" {
+  if (
+    /booking & planning/i.test(entry.idea?.category || "") ||
+    (!entry.address.trim() &&
+      /^(ask|book|confirm|buy|reserve|check with)\b/i.test(entry.title))
+  )
+    return "task";
+  if (
+    /\b(flight|air transat|porter|air canada|airline|depart.*airport|arrive (at )?[A-Z]{3})\b/i.test(
+      entry.title,
+    )
+  )
+    return "flight";
+  if (/\b(airbnb|hotel|lodging|check-in|check-out)\b/i.test(entry.title))
+    return "lodging";
+  return "place";
+}
 // A booking, a timed stop or a finished stop must not be moved by replanning.
 export const fixed = (i: Entry) => Boolean(i.locked || i.done || i.time);
 export function move(items: Entry[], id: string, day: number, before?: string) {

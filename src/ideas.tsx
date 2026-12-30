@@ -35,6 +35,7 @@ import {
   TriangleAlert,
   X,
   CalendarCheck,
+  Check,
   type LucideIcon,
 } from "lucide-react";
 import { Sheet } from "./context";
@@ -43,6 +44,7 @@ import {
   dayAt,
   dayList,
   fixed,
+  entryKind,
   clock,
   normalize,
   type Entry,
@@ -474,7 +476,10 @@ export function IdeasBoard({
   const selected = (id: string) =>
     trip.items.find((i) => i.idea?.guideId === id) ||
     trip.items.find((i) => experienceFor(i)?.id === id);
-  const saved = trip.items.filter((i) => !i.day || i.idea?.bookmarked === true);
+  const tasks = trip.items.filter((i) => !i.day && entryKind(i) === "task");
+  const saved = trip.items.filter(
+    (i) => (!i.day || i.idea?.bookmarked === true) && entryKind(i) !== "task",
+  );
   const scopedSaved = saved
     .filter((i) => !priorityFilter || i.idea?.priority === "Must do")
     .filter((i) => {
@@ -818,6 +823,49 @@ export function IdeasBoard({
               <Flag /> Must do
             </button>
           </div>
+          {tasks.length > 0 && !priorityFilter && (
+            <section className="planning-tasks">
+              <h3>Planning checklist</h3>
+              {tasks.map((task) => (
+                <div className="planning-task" key={task.id}>
+                  <button
+                    className={task.done ? "tick checked" : "tick"}
+                    aria-pressed={!!task.done}
+                    aria-label={
+                      (task.done ? "Restore " : "Complete ") + task.title
+                    }
+                    onClick={() =>
+                      save(
+                        {
+                          ...trip,
+                          items: trip.items.map((item) =>
+                            item.id === task.id
+                              ? { ...item, done: !task.done }
+                              : item,
+                          ),
+                        },
+                        "Checklist updated",
+                      )
+                    }
+                  >
+                    <Check />
+                  </button>
+                  <button
+                    className="planning-task-title"
+                    onClick={() => edit(task)}
+                  >
+                    {task.title}
+                  </button>
+                  <button
+                    aria-label={"Edit " + task.title}
+                    onClick={() => edit(task)}
+                  >
+                    <ArrowRight />
+                  </button>
+                </div>
+              ))}
+            </section>
+          )}
           {!scopedSaved.length && (
             <p>Save an experience or paste your own ideas.</p>
           )}

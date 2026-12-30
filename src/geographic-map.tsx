@@ -1,6 +1,13 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { MapPin, ArrowUpRight } from "lucide-react";
-import { type Trip, type Entry, ordered, days, dayList } from "./domain";
+import {
+  type Trip,
+  type Entry,
+  ordered,
+  days,
+  dayList,
+  entryKind,
+} from "./domain";
 import {
   cityPoint,
   entryLocation,
@@ -29,6 +36,7 @@ export function GeographicMap({
   const [filter, setFilter] = useState<"all" | "day">(initialFilter);
   const [active, setActive] = useState("");
   const [focusRequest, requestFocus] = useState(0);
+  useEffect(() => setActive(""), [day]);
   const [automatic, setAutomatic] = useState(() => {
     try {
       return localStorage.getItem("atlas-automatic-addresses") !== "off";
@@ -45,17 +53,26 @@ export function GeographicMap({
             ...Array.from({ length: days(trip) }, (_, i) =>
               ordered(trip, i + 1),
             ).flat(),
-            ...ordered(trip, 0),
+            ...(!compact ? ordered(trip, 0) : []),
           ],
-    [trip, day, filter],
+    [trip, day, filter, compact],
+  );
+  const mapEntries = useMemo(
+    () =>
+      entries.filter(
+        (entry) =>
+          entryKind(entry) !== "task" &&
+          (entryKind(entry) !== "flight" || entry.address.trim()),
+      ),
+    [entries],
   );
   const requests = useMemo(
     () =>
-      entries.map((entry) => ({
+      mapEntries.map((entry) => ({
         id: entry.id,
         request: lookupRequest(entry, trip),
       })),
-    [entries, trip],
+    [mapEntries, trip],
   );
   const geocoded = useMapGeocoding(
     requests.flatMap(({ request }) => (request ? [request] : [])),
@@ -80,9 +97,11 @@ export function GeographicMap({
   const paused = requests.some(
     ({ request }) => request && geocoded[request.key]?.status === "paused",
   );
-  const pins: Pin[] = entries.flatMap((entry) => {
+  const pins: Pin[] = mapEntries.flatMap((entry) => {
     const match = lookupById.get(entry.id)?.match;
-    const location = match || entryLocation(entry, trip);
+    const local = entryLocation(entry, trip);
+    const location =
+      match || (local?.city && lookupRequest(entry, trip) ? undefined : local);
     return location
       ? [
           {
@@ -91,7 +110,12 @@ export function GeographicMap({
             point: location.point,
             address: entry.address,
             day: entry.day,
-            ...(filter === "day" ? { number: entries.indexOf(entry) + 1 } : {}),
+            ...(entry.day
+              ? {
+                  number:
+                    filter === "day" ? entries.indexOf(entry) + 1 : entry.day,
+                }
+              : {}),
             done: entry.done,
             city: location.city,
             ...(match
@@ -120,7 +144,10 @@ export function GeographicMap({
       ? entries.map((entry) => ({
           id: entry.id,
           title: entry.title,
-          point: pins.find((pin) => pin.id === entry.id)?.point,
+          point: pins.find(
+            (pin) =>
+              pin.id === entry.id && !pin.city && pin.precision !== "street",
+          )?.point,
         }))
       : trip.stops.map((stop, i) => ({
           id: "stay-" + i,
@@ -144,7 +171,7 @@ export function GeographicMap({
   const shown = [...pins, ...cityPins];
   const selectedId = active || focusId || "";
   const chosen = shown.find((p) => p.id === selectedId);
-  const unresolved = entries.filter((i) => !pins.some((p) => p.id === i.id));
+  const unresolved = mapEntries.filter((i) => !pins.some((p) => p.id === i.id));
   function navigate(p: Pin) {
     return (
       "https://www.google.com/maps/search/?api=1&query=" +
@@ -161,33 +188,31 @@ export function GeographicMap({
   }
   return (
     <section className={"geographic-map" + (compact ? " compact-geo-map" : "")}>
-      {!compact && (
-        <div className="row">
-          <h2>Explore the map</h2>
-          <div className="map-controls" aria-label="Map filters">
-            <button
-              type="button"
-              aria-pressed={filter === "all"}
-              onClick={() => {
-                setFilter("all");
-                setActive("");
-              }}
-            >
-              All
-            </button>
-            <button
-              type="button"
-              aria-pressed={filter === "day"}
-              onClick={() => {
-                setFilter("day");
-                setActive("");
-              }}
-            >
-              Day {day}
-            </button>
-          </div>
+      <div className="trip-map-heading row">
+        <h2>{filter === "all" ? "Trip map" : "Day map"}</h2>
+        <div className="map-controls" aria-label="Map filters">
+          <button
+            type="button"
+            aria-pressed={filter === "all"}
+            onClick={() => {
+              setFilter("all");
+              setActive("");
+            }}
+          >
+            Whole trip
+          </button>
+          <button
+            type="button"
+            aria-pressed={filter === "day"}
+            onClick={() => {
+              setFilter("day");
+              setActive("");
+            }}
+          >
+            {compact ? "Selected day" : "Day " + day}
+          </button>
         </div>
-      )}
+      </div>
       {compact && !shown.length ? (
         <p className="geo-empty-day">
           Add a place with an address to see it on the map.
@@ -320,11 +345,23 @@ export function GeographicMap({
           </a>
         </div>
       )}
-      {!shown.length && (
+      {!shown.length && !compact && (
         <p>
           No matching locations yet. Add a complete address or place name to a
           stop.
         </p>
+      )}
+      {compact && filter === "all" && (
+        <div className="overview-map-caption">
+          <span>
+            {pins.length} planned {pins.length === 1 ? "stop" : "stops"} mapped
+          </span>
+          {pending > 0 ? (
+            <small role="status">Locating {pending} more…</small>
+          ) : unresolved.length > 0 ? (
+            <small>{unresolved.length} stops without confirmed locations</small>
+          ) : null}
+        </div>
       )}
       {!compact && (
         <div className="geo-list">

@@ -2857,3 +2857,246 @@ h2 + .chips {
 .geo-route-leg select { width: auto; min-width: 116px; border: 1px solid var(--line); border-radius: 8px; padding: 6px; background: var(--bg); color: var(--ink); }
 
 .route-geographic > button { grid-column: 2; grid-row: 2; justify-self: end; }
+
+/* The trip plan keeps the map and chronological list in equal visual balance. */
+.trip-plan-hero {
+  min-height: 0;
+  padding-block: 18px 24px;
+  gap: 6px;
+}
+.trip-plan-hero h1,
+.trip-plan-hero h1.long {
+  font-size: clamp(30px, 4.1vw, 62px);
+  max-width: 85%;
+  margin: 0;
+}
+.trip-plan-hero strong {
+  font-size: clamp(14px, 1.25vw, 19px);
+}
+.day-navigation {
+  min-width: 0;
+  margin-bottom: 10px;
+}
+.day-navigation-heading label {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 0.8em;
+  color: var(--muted);
+}
+.day-navigation-heading select {
+  min-width: 0;
+  width: auto;
+  flex: 1;
+  max-width: 100%;
+  padding: 8px 10px;
+  font-size: inherit;
+}
+.day-navigation .days {
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  margin: 10px 0;
+  overflow: visible;
+  white-space: normal;
+}
+.day-navigation .days button {
+  font-size: 0.84em;
+  min-height: 44px;
+  padding: 8px 10px;
+}
+.travel-day-link {
+  font-size: 0.85em;
+}
+.planner .entry {
+  gap: 8px;
+}
+.planner .entry .what {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  text-align: left;
+}
+.entry-visual {
+  width: 42px;
+  height: 42px;
+  border-radius: 8px;
+  background: var(--sky);
+  display: grid;
+  place-items: center;
+  flex: none;
+  overflow: hidden;
+  color: var(--blue);
+}
+.entry-visual .place-photo,
+.entry .with-photo .entry-visual .place-photo {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: 0;
+}
+.entry .entry-text b {
+  font-size: 0.95em;
+  font-weight: 650;
+}
+.entry .entry-text small {
+  font-size: 0.78em;
+  font-weight: 400;
+}
+.entry-open {
+  display: grid;
+  place-items: center;
+  min-width: 44px;
+  min-height: 44px;
+  flex: none;
+}
+.plan-add-actions {
+  display: flex;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-top: 16px;
+  align-items: center;
+}
+.plan-add-actions > * {
+  margin: 0;
+}
+.day-timing {
+  display: block;
+  margin: 12px 0 18px;
+  font-size: 0.84em;
+}
+.day-timing > summary {
+  color: var(--blue);
+  cursor: pointer;
+  padding: 9px 0;
+}
+.day-timing[open] > :not(summary) {
+  margin-block: 10px;
+}
+.day-timing .gap-preview {
+  background: transparent;
+  border: 1px solid var(--line);
+  padding: 10px;
+  border-radius: 8px;
+}
+.trip-map-heading {
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-bottom: 10px;
+}
+.trip-map-heading h2 {
+  margin: 0;
+  font-size: 1.25em;
+}
+.overview-map-caption {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 8px 0;
+  color: var(--muted);
+  font-size: 0.76em;
+}
+.trip-map-link {
+  margin: 6px 18px 18px;
+  font-size: 0.85em;
+}
+@media (max-width: 768px) {
+  .trip-plan-hero {
+    padding: 12px 16px 18px;
+  }
+  .planner .day-navigation .days {
+    position: static;
+    gap: 3px;
+  }
+  .day-navigation .days button {
+    font-size: 0.8em;
+    padding: 8px;
+  }
+  .entry-visual {
+    width: 32px;
+    height: 36px;
+  }
+  .planner .entry .what {
+    gap: 7px;
+  }
+  .entry-open {
+    min-width: 36px;
+  }
+  .trip-map-heading {
+    align-items: center;
+  }
+}
+@media (min-width: 769px) {
+  .planner.map-view {
+    grid-template-columns: minmax(280px, 34%) minmax(0, 66%);
+  }
+  .planner.map-view > .geographic-map .geo-canvas {
+    height: clamp(420px, 46vw, 720px);
+  }
+}
+@media (max-width: 768px) {
+  .planner.map-view > .geographic-map {
+    order: -1;
+  }
+  .planner .map-controls button {
+    min-height: 44px;
+  }
+}
+.planning-tasks {
+  margin: 12px 0 20px;
+  padding: 14px 16px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+.planning-tasks h3 {
+  font-size: 1.1em;
+  margin: 0 0 5px;
+}
+.planning-task {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  border-bottom: 1px solid var(--line);
+  padding: 6px 0;
+}
+.planning-task:last-child {
+  border: 0;
+}
+.planning-task .tick,
+.planning-task > button:last-child {
+  min-width: 44px;
+  min-height: 44px;
+  color: var(--muted);
+}
+.planning-task .tick.checked {
+  color: var(--bg);
+  background: var(--blue);
+  border-radius: 50%;
+}
+.planning-task-title {
+  flex: 1;
+  text-align: left;
+  font-size: 0.9em;
+  font-weight: 600;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.planning-task:has(.checked) .planning-task-title {
+  text-decoration: line-through;
+  color: var(--muted);
+}
+.planner .entry .what {
+  justify-content: flex-start;
+}
+@media (min-width: 769px) {
+  .planner.map-view > .geographic-map {
+    order: 0;
+  }
+}
+
+@media (max-width: 768px) {
+  .planner .geo-sequence-key {
+    bottom: 48px;
+  }
+}
