@@ -59,6 +59,23 @@ export function Privacy() {
         numbers or payment details in your plans.
       </p>
 
+      <h2>AI itinerary drafts</h2>
+      <p>
+        Generating a draft is optional and requires an approved account and
+        consent. Atlas sends the travel idea you type to Google Gemini using its
+        free API tier. Google may use the prompt and response to improve its
+        products. Do not enter personal or confidential information, actual
+        travel dates or bookings. Atlas does not send existing plans, tickets or
+        account details to Gemini. Atlas records a request identifier, account
+        ID and request time to enforce usage limits. Drafts are suggestions and
+        can be edited or discarded before saving.
+      </p>
+      <p>
+        <a href="https://aistudio.google.com/docs/terms">
+          Google Gemini API terms
+        </a>
+      </p>
+
       <h2>Sharing</h2>
       <p>
         A plan is shared only if you publish a shared copy and invite someone.
