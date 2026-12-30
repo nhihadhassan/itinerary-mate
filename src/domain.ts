@@ -1,13 +1,24 @@
 export type Stop = {
   name: string;
+  origin?: string;
   nights: number;
   locked?: boolean;
   min?: number;
   want?: number;
 };
+export const ideaPriorities = ["Must do", "Interested", "Maybe"] as const;
+export type IdeaDetails = {
+  guideId?: string;
+  bookmarked?: boolean;
+  category: string;
+  priority: (typeof ideaPriorities)[number];
+  source?: string;
+};
 export type Entry = {
   id: string;
   day: number;
+  durationMinutes?: number;
+  anchorId?: string;
   title: string;
   time: string;
   address: string;
@@ -15,6 +26,7 @@ export type Entry = {
   note?: string;
   locked?: boolean;
   zone?: string;
+  idea?: IdeaDetails;
 };
 export type Route = {
   id: string;
@@ -29,6 +41,18 @@ export type Route = {
 };
 export type Trip = Route & {
   date: string;
+  dayOrigins?: Record<number, string>;
+  dayStarts?: Record<number, string>;
+  journeyEstimates?: {
+    from: string;
+    to: string;
+    estimate: {
+      minutes: number;
+      bufferMinutes?: number;
+      mode: "walk" | "drive" | "boat";
+      source: string;
+    };
+  }[];
   pace: string;
   interests: string[];
   items: Entry[];
@@ -47,6 +71,13 @@ export const countries = [
   "Iceland",
   "Thailand",
   "Canada",
+  "Brazil",
+  "Spain",
+  "Mexico",
+  "Greece",
+  "Colombia",
+  "South Korea",
+  "Indonesia",
 ];
 const zones = [
   "Asia/Tokyo",
@@ -59,6 +90,13 @@ const zones = [
   "Atlantic/Reykjavik",
   "Asia/Bangkok",
   "America/Edmonton",
+  "America/Sao_Paulo",
+  "Europe/Madrid",
+  "America/Mexico_City",
+  "Europe/Athens",
+  "America/Bogota",
+  "Asia/Seoul",
+  "Asia/Jakarta",
 ];
 function route(
   id: string,
@@ -270,6 +308,176 @@ export const routes = [
     [1, 4, 3],
     "Riverside pathway|Banff townsite|Lake Louise|Moraine Lake|Johnston Canyon|Icefields Parkway|Maligne Lake|Athabasca Falls|Pyramid Lake",
   ),
+  route(
+    "rio-social",
+    "Rio in a week",
+    10,
+    "Nightlife",
+    "Summer",
+    "Rio de Janeiro",
+    [6],
+    "Copacabana|Christ the Redeemer|Pedra do Sal|Sugarloaf Mountain|Ipanema Beach|Tijuca Forest|Arpoador",
+  ),
+  route(
+    "rio-island",
+    "Rio and Ilha Grande",
+    10,
+    "Beaches",
+    "Summer",
+    "Rio de Janeiro|Ilha Grande",
+    [5, 3],
+    "Ipanema Beach|Christ the Redeemer|Sugarloaf Mountain|Escadaria Selarón|Tijuca Forest|Vila do Abraão|Lopes Mendes|Island boat day|Return to the mainland",
+  ),
+  route(
+    "rio-weekend",
+    "A Rio long weekend",
+    10,
+    "Photography",
+    "Summer",
+    "Rio de Janeiro",
+    [3],
+    "Arpoador|Christ the Redeemer|Sugarloaf Mountain|Escadaria Selarón",
+  ),
+  route(
+    "marrakech",
+    "Marrakech in four days",
+    6,
+    "Food",
+    "Spring",
+    "Marrakech",
+    [3],
+    "Jemaa el-Fnaa|Medina souks|Majorelle Garden|Bahia Palace",
+  ),
+  route(
+    "morocco-coast",
+    "Morocco Atlantic escape",
+    6,
+    "Slow",
+    "Spring",
+    "Marrakech|Essaouira",
+    [3, 3],
+    "Bahia Palace|Medina souks|Majorelle Garden|Essaouira ramparts|Fishing harbour|Beach walk|Medina cafés",
+  ),
+  route(
+    "barcelona",
+    "Barcelona by neighborhood",
+    11,
+    "Cultural",
+    "Spring",
+    "Barcelona",
+    [4],
+    "Gothic Quarter|Sagrada Família|Park Güell|El Born|Barceloneta",
+  ),
+  route(
+    "andalusia",
+    "Andalusia by rail",
+    11,
+    "Cultural",
+    "Autumn",
+    "Seville|Córdoba|Granada",
+    [3, 2, 3],
+    "Real Alcázar|Triana|Plaza de España|Mezquita|Jewish Quarter|Alhambra|Albaicín|Sacromonte|Granada tapas",
+  ),
+  route(
+    "mexico-city",
+    "Mexico City food and art",
+    12,
+    "Food",
+    "Winter",
+    "Mexico City",
+    [4],
+    "Centro Histórico|Chapultepec|Coyoacán|Roma and Condesa|Mercado de Jamaica",
+  ),
+  route(
+    "yucatan",
+    "Yucatán towns and cenotes",
+    12,
+    "Adventure",
+    "Winter",
+    "Mérida|Valladolid|Tulum",
+    [3, 2, 3],
+    "Plaza Grande|Local markets|Uxmal|Valladolid centre|Cenote day|Tulum ruins|Beach day|Nature reserve|Free morning",
+  ),
+  route(
+    "athens",
+    "Athens long weekend",
+    13,
+    "Cultural",
+    "Spring",
+    "Athens",
+    [3],
+    "Acropolis|Plaka|National Archaeological Museum|Central Market",
+  ),
+  route(
+    "cyclades",
+    "Athens and the Cyclades",
+    13,
+    "Beaches",
+    "Summer",
+    "Athens|Naxos|Paros",
+    [2, 4, 3],
+    "Acropolis|Plaka|Naxos old town|Portara sunset|Village walk|Beach day|Parikia|Naoussa|Coastal walk|Last swim",
+  ),
+  route(
+    "medellin",
+    "Medellín and coffee country",
+    14,
+    "Scenic",
+    "Winter",
+    "Medellín|Salento",
+    [4, 3],
+    "Botanical garden|Museum of Antioquia|Laureles cafés|Parque Arví|Salento town|Coffee farm|Cocora Valley|Free morning",
+  ),
+  route(
+    "cartagena",
+    "Cartagena coastal days",
+    14,
+    "Beaches",
+    "Winter",
+    "Cartagena",
+    [4],
+    "Walled city|Getsemaní|Castillo San Felipe|Rosario Islands|Sunset walk",
+  ),
+  route(
+    "seoul",
+    "Seoul after dark",
+    15,
+    "Nightlife",
+    "Autumn",
+    "Seoul",
+    [4],
+    "Gyeongbokgung|Hongdae|Gwangjang Market|Euljiro|Hangang Park",
+  ),
+  route(
+    "korea",
+    "Seoul to Busan",
+    15,
+    "Cultural",
+    "Autumn",
+    "Seoul|Gyeongju|Busan",
+    [4, 2, 3],
+    "Gyeongbokgung|Bukchon|Gwangjang Market|Hongdae|Daereungwon|Woljeonggyo|Gamcheon|Haeundae|Jagalchi|Coastal walk",
+  ),
+  route(
+    "bali",
+    "Bali rice fields and coast",
+    16,
+    "Slow",
+    "Summer",
+    "Ubud|Sanur",
+    [4, 3],
+    "Campuhan walk|Ubud market|Rice terraces|Art museums|Sanur beachfront|Morning swim|Local cafés|Free day",
+  ),
+  route(
+    "java",
+    "Java by rail",
+    16,
+    "Adventure",
+    "Summer",
+    "Yogyakarta|Malang|Surabaya",
+    [4, 3, 2],
+    "Prambanan|Kraton|Borobudur|Batik workshops|Malang old town|Bromo viewpoint|Coffee shops|Surabaya heritage walk|Food market|Free day",
+  ),
 ];
 export const days = (r: Route) => r.stops.reduce((n, s) => n + s.nights, 1);
 export const uid = () => crypto.randomUUID();
@@ -306,10 +514,42 @@ export function dateLabel(d: string) {
   if (!isDate(d)) return "";
   return new Date(d + "T12:00Z").toLocaleDateString("en-US", {
     timeZone: "UTC",
-    month: "short",
+    month: "long",
     day: "numeric",
     year: "numeric",
   });
+}
+const calendarMonths = [
+  "January",
+  "February",
+  "March",
+  "April",
+  "May",
+  "June",
+  "July",
+  "August",
+  "September",
+  "October",
+  "November",
+  "December",
+];
+
+export function parseDateLabel(value: string): string | undefined {
+  const match = value.trim().match(/^([a-z]+)\s+(\d{1,2}),\s+(\d{1,4})$/i);
+  if (!match) return undefined;
+  const [, monthName, day, year] = match;
+  const month =
+    calendarMonths.findIndex(
+      (name) => name.toLowerCase() === monthName.toLowerCase(),
+    ) + 1;
+  if (!month) return undefined;
+  const date =
+    year.padStart(4, "0") +
+    "-" +
+    String(month).padStart(2, "0") +
+    "-" +
+    day.padStart(2, "0");
+  return isDate(date) ? date : undefined;
 }
 export function adjust(r: Route, length: number) {
   const stops = r.stops.map((s) => ({ ...s }));
@@ -441,9 +681,20 @@ export function clock(time: string) {
   return (+h % 12 || 12) + ":" + m + (+h < 12 ? " AM" : " PM");
 }
 export function ordered(t: Trip, d: number) {
-  return t.items
-    .filter((i) => i.day === d)
-    .sort((a, b) => (a.time || "99").localeCompare(b.time || "99"));
+  const items = t.items.filter((i) => i.day === d);
+  const timed = items
+    .filter((i) => i.time)
+    .sort((a, b) => a.time.localeCompare(b.time));
+  const anchored = new Set(timed.map((i) => i.id));
+  return [
+    ...timed.flatMap((i) => [
+      ...items.filter((a) => !a.time && a.anchorId === i.id),
+      i,
+    ]),
+    ...items.filter(
+      (i) => !i.time && (!i.anchorId || !anchored.has(i.anchorId)),
+    ),
+  ];
 }
 // A booking, a timed stop or a finished stop must not be moved by replanning.
 export const fixed = (i: Entry) => Boolean(i.locked || i.done || i.time);
@@ -452,13 +703,19 @@ export function move(items: Entry[], id: string, day: number, before?: string) {
   if (!item || before === id) return items;
   const rest = items.filter((i) => i.id !== id);
   const at = rest.findIndex((i) => i.id === before);
-  rest.splice(at < 0 ? rest.length : at, 0, { ...item, day });
+  rest.splice(at < 0 ? rest.length : at, 0, {
+    ...item,
+    day,
+    anchorId: day === item.day ? item.anchorId : undefined,
+  });
   return rest;
 }
 export function nudge(t: Trip, id: string, step: -1 | 1) {
   const item = t.items.find((i) => i.id === id);
-  if (!item || item.time) return t.items;
-  const list = ordered(t, item.day).filter((i) => !i.time);
+  if (!item || fixed(item)) return t.items;
+  const list = ordered(t, item.day).filter(
+    (i) => !fixed(i) && i.anchorId === item.anchorId,
+  );
   const other = list[list.findIndex((i) => i.id === id) + step];
   if (!other) return t.items;
   return step < 0
@@ -510,7 +767,7 @@ export function replan(t: Trip, length: number) {
       offset = i.day - before[n].start;
     if (offset < after[n].length) return { ...i, day: after[n].start + offset };
     displaced.push(i);
-    return { ...i, day: 0 };
+    return { ...i, day: 0, anchorId: undefined };
   });
   // Added days take back unscheduled ideas saved for the same stop.
   const restored: Entry[] = [];
@@ -524,5 +781,27 @@ export function replan(t: Trip, length: number) {
       restored.push(items[at]);
     }
   });
-  return { trip: { ...t, stops, items }, displaced, restored };
+  const remap = (values: Record<number, string> | undefined) =>
+    values &&
+    Object.fromEntries(
+      Object.entries(values).flatMap(([key, value]) => {
+        const day = Number(key),
+          index = place(day),
+          offset = day - before[index]?.start;
+        return index >= 0 && offset < after[index].length
+          ? [[after[index].start + offset, value]]
+          : [];
+      }),
+    );
+  return {
+    trip: {
+      ...t,
+      stops,
+      items,
+      ...(t.dayOrigins ? { dayOrigins: remap(t.dayOrigins) } : {}),
+      ...(t.dayStarts ? { dayStarts: remap(t.dayStarts) } : {}),
+    },
+    displaced,
+    restored,
+  };
 }

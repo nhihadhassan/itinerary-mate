@@ -1,4 +1,11 @@
-import { blank, cleanDate, days, isDate, type Trip } from "./domain.ts";
+import {
+  blank,
+  cleanDate,
+  days,
+  isDate,
+  ideaPriorities,
+  type Trip,
+} from "./domain.ts";
 export function parseImport(raw: string): {
   trips: Trip[];
   saved: string[];
@@ -49,6 +56,9 @@ export function parseImport(raw: string): {
           "source",
           "deleted",
           "sync",
+          "dayOrigins",
+          "dayStarts",
+          "journeyEstimates",
         ]) ||
         !id(t.id) ||
         ["sample", "new"].includes(t.id) ||
@@ -66,7 +76,8 @@ export function parseImport(raw: string): {
         !t.stops.every(
           (s: Trip["stops"][number]) =>
             s &&
-            known(s, ["name", "nights", "locked", "min", "want"]) &&
+            known(s, ["name", "nights", "locked", "min", "want", "origin"]) &&
+            (s.origin === undefined || typeof s.origin === "string") &&
             bool(s.locked) &&
             count(s.min) &&
             count(s.want) &&
@@ -79,6 +90,58 @@ export function parseImport(raw: string): {
           (!Number.isFinite(t.deleted) || t.deleted <= 0))
       )
         throw Error("Invalid trip");
+      for (const [field, format] of [
+        ["dayOrigins", /^.+$/],
+        ["dayStarts", /^([01]\d|2[0-3]):[0-5]\d$/],
+      ] as const) {
+        const map = t[field];
+        if (
+          map !== undefined &&
+          (!map ||
+            typeof map !== "object" ||
+            Array.isArray(map) ||
+            Object.entries(map).some(
+              ([k, v]) =>
+                !/^\d+$/.test(k) ||
+                Number(k) < 1 ||
+                Number(k) > days(t) ||
+                typeof v !== "string" ||
+                !format.test(v),
+            ))
+        )
+          throw Error("Invalid day settings");
+      }
+      if (
+        t.journeyEstimates !== undefined &&
+        (!Array.isArray(t.journeyEstimates) ||
+          t.journeyEstimates.some(
+            (e: any) =>
+              !e ||
+              !known(e, ["from", "to", "estimate"]) ||
+              typeof e.from !== "string" ||
+              !e.from ||
+              typeof e.to !== "string" ||
+              !e.to ||
+              !e.estimate ||
+              !known(e.estimate, [
+                "minutes",
+                "mode",
+                "source",
+                "bufferMinutes",
+              ]) ||
+              !Number.isInteger(e.estimate.minutes) ||
+              e.estimate.minutes < 0 ||
+              e.estimate.minutes > 1440 ||
+              (e.estimate.bufferMinutes !== undefined &&
+                (!Number.isInteger(e.estimate.bufferMinutes) ||
+                  e.estimate.bufferMinutes < 0 ||
+                  e.estimate.bufferMinutes > 1440)) ||
+              !["walk", "drive", "boat"].includes(e.estimate.mode) ||
+              typeof e.estimate.source !== "string" ||
+              !e.estimate.source,
+          ))
+      )
+        throw Error("Invalid journey estimate");
       zone(t.zone);
       for (const i of t.items) {
         if (
@@ -93,7 +156,23 @@ export function parseImport(raw: string): {
             "note",
             "locked",
             "zone",
+            "idea",
+            "anchorId",
+            "durationMinutes",
           ]) ||
+          (i.durationMinutes !== undefined &&
+            (!Number.isInteger(i.durationMinutes) ||
+              i.durationMinutes < 1 ||
+              i.durationMinutes > 1440)) ||
+          (i.anchorId !== undefined &&
+            (!id(i.anchorId) ||
+              !i.day ||
+              i.time ||
+              i.locked ||
+              !t.items.some(
+                (a: Trip["items"][number]) =>
+                  a && a.id === i.anchorId && a.day === i.day && a.time,
+              ))) ||
           !bool(i.done) ||
           !bool(i.locked) ||
           !id(i.id) ||
@@ -106,6 +185,29 @@ export function parseImport(raw: string): {
         )
           throw Error("Invalid stop");
         if (i.zone !== undefined) zone(i.zone);
+        if (i.idea !== undefined) {
+          const v = i.idea;
+          if (
+            !v ||
+            typeof v !== "object" ||
+            Array.isArray(v) ||
+            !known(v, [
+              "guideId",
+              "category",
+              "priority",
+              "source",
+              "bookmarked",
+            ]) ||
+            !bool(v.bookmarked) ||
+            typeof v.category !== "string" ||
+            !ideaPriorities.includes(v.priority) ||
+            (v.guideId !== undefined && !id(v.guideId)) ||
+            (v.source !== undefined &&
+              (typeof v.source !== "string" ||
+                !/^https:\/\/[^\s]+$/i.test(v.source)))
+          )
+            throw Error("Invalid idea details");
+        }
       }
       if (!unique(t.items)) throw Error("Duplicate stop IDs");
       if (

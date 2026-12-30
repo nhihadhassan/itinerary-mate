@@ -14,6 +14,7 @@ export function Art({ country, photo }: { country: string; photo?: number }) {
         }}
       />
     );
+  if (country === "Brazil") return <div aria-hidden className="art brazil" />;
   if (i !== 0)
     return (
       <div

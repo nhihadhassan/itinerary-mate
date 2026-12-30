@@ -17,7 +17,7 @@ test("authenticated isolation, grant, replay, stale edits and revocation", async
         await db.query("select atlas.sync($1,$2,$3) as r", [
           key(x),
           action,
-          JSON.stringify(args),
+          JSON.stringify({ planningVersion: 2, ...args }),
         ])
       ).rows[0].r;
     // An account that has not been approved is refused.
@@ -48,6 +48,102 @@ test("authenticated isolation, grant, replay, stale edits and revocation", async
     const run = (action, payload = {}, base = 0, operation = op) =>
       sync(user, action, { pid: id, base, op: operation, payload });
     const body = { ...blank("Test trip", 3, "", "UTC"), id };
+    const idea = {
+      id: "local-idea",
+      day: 0,
+      title: "Rio",
+      address: "Rio",
+      time: "",
+      idea: {
+        category: "Photography",
+        priority: "Must do",
+        source: "https://example.com",
+      },
+    };
+    await assert.rejects(
+      sync("a", "save", { base: 1, snapshot, planningVersion: 1 }),
+      /Update Atlas/,
+    );
+    await db.query("select atlas.validate_trip($1)", [
+      JSON.stringify({ ...body, items: [idea] }),
+    ]);
+    await assert.rejects(
+      db.query("select atlas.validate_trip($1)", [
+        JSON.stringify({
+          ...body,
+          items: [{ ...idea, idea: { ...idea.idea, priority: "invalid" } }],
+        }),
+      ]),
+      /Invalid idea details/,
+    );
+
+    const flexible = {
+      ...body,
+      stops: [{ name: "Rio", nights: 2, origin: "Ipanema" }],
+      dayOrigins: { 2: "Urca" },
+      dayStarts: { 2: "11:00" },
+      items: [
+        {
+          ...idea,
+          day: 2,
+          anchorId: "booking",
+          durationMinutes: 90,
+          idea: { ...idea.idea, bookmarked: true },
+        },
+        {
+          id: "booking",
+          day: 2,
+          title: "Cable car",
+          address: "Urca",
+          time: "16:00",
+          locked: true,
+          durationMinutes: 60,
+        },
+      ],
+      journeyEstimates: [
+        {
+          from: "Ipanema",
+          to: "Rio",
+          estimate: { minutes: 15, mode: "drive", source: "User estimate" },
+        },
+      ],
+    };
+    await db.query("select atlas.validate_trip($1)", [
+      JSON.stringify(flexible),
+    ]);
+    for (const invalid of [
+      { ...flexible, dayStarts: { 2: "24:00" } },
+      { ...flexible, dayOrigins: { 4: "Out of range" } },
+      {
+        ...flexible,
+        items: [
+          { ...flexible.items[0], anchorId: "missing" },
+          flexible.items[1],
+        ],
+      },
+      {
+        ...flexible,
+        items: [
+          { ...flexible.items[0], durationMinutes: -1 },
+          flexible.items[1],
+        ],
+      },
+      {
+        ...flexible,
+        journeyEstimates: [
+          {
+            from: "A",
+            to: "B",
+            estimate: { minutes: -1, mode: "drive", source: "User" },
+          },
+        ],
+      },
+    ])
+      await assert.rejects(
+        db.query("select atlas.validate_trip($1)", [JSON.stringify(invalid)]),
+        /Invalid/,
+      );
+
     await assert.rejects(run("write", { ...body, stops: [] }), /Invalid stops/);
     await assert.rejects(
       run("write", { ...body, zone: "invalid" }),

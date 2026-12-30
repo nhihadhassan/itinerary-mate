@@ -59,7 +59,7 @@ export function Sharing({
   function push(t: Trip) {
     if (
       !confirm(
-        "Share the whole plan, including notes and addresses, with its trip members? Tickets and archives stay local.",
+        "Share the whole plan, including notes, starting areas, journey estimates and addresses, with its trip members? Tickets and archives stay local.",
       )
     )
       return;
