@@ -78,10 +78,16 @@ export function Privacy() {
         <li>Supabase runs sync and stores synced and shared plans.</li>
         <li>Google handles Google sign-in if you choose it.</li>
         <li>
-          The street map uses OpenStreetMap tiles. OpenStreetMap receives
-          map tile locations, your IP address and the Atlas site origin when
-          your browser loads the map. Choose Offline overview to use the
-          bundled map without requesting street tiles.
+          The street map uses OpenStreetMap tiles. OpenStreetMap receives map
+          tile locations, your IP address and the Atlas site origin when your
+          browser loads the map. Choose Offline overview to use the bundled map
+          without requesting street tiles.
+        </li>
+        <li>
+          Automatic address lookup sends saved place addresses and destination
+          context to Photon, which searches OpenStreetMap data. The browser
+          saves matches locally. Turn off Automatically locate addresses on the
+          map to stop new searches.
         </li>
         <li>
           If you open a stop’s map link, its address is sent to Google Maps or

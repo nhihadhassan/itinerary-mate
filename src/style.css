@@ -2685,3 +2685,23 @@ h2 + .chips {
   background: var(--bg);
 }
 .route-geographic > button { margin-bottom: 10px; }
+
+.geo-lookup-options {
+  display: grid;
+  gap: 4px;
+  margin: 12px 0;
+}
+.geo-auto-lookup {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: .86em;
+}
+.geo-auto-lookup input { accent-color: var(--blue); width: 16px; height: 16px; flex: none; margin: 0; }
+.geo-lookup-options small { font-size: .74em; }
+.geo-lookup-options small a {
+  display: inline;
+  min-height: 0;
+  text-decoration: underline;
+}
+.geo-lookup-retry { display: flex; align-items: center; gap: 8px; }
