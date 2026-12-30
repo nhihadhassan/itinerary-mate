@@ -351,11 +351,15 @@ export function GeographicMap({
           stop.
         </p>
       )}
-      {compact && filter === "all" && (
+      {compact && (
         <div className="overview-map-caption">
           <span>
-            {pins.length} planned {pins.length === 1 ? "stop" : "stops"} mapped
+            {pins.length} {filter === "all" ? "planned " : ""}
+            {pins.length === 1 ? "stop" : "stops"} mapped
           </span>
+          {pins.some((pin) => pin.precision === "street") && (
+            <small>Some pins are street-level estimates</small>
+          )}
           {pending > 0 ? (
             <small role="status">Locating {pending} more…</small>
           ) : unresolved.length > 0 ? (
