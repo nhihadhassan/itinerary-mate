@@ -1,5 +1,9 @@
+import { lazy, Suspense, useState } from "react";
 import type { Route } from "./domain";
-import { TrainFront } from "lucide-react";
+import { TrainFront, MapPin } from "lucide-react";
+const RouteStreetMap = lazy(() =>
+  import("./street-map").then((module) => ({ default: module.RouteStreetMap })),
+);
 export function RouteMap({
   r,
   selected,
@@ -11,6 +15,18 @@ export function RouteMap({
   select: (i: number) => void;
   walk?: boolean;
 }) {
+  const [geographic, setGeographic] = useState(false);
+  if (geographic && !walk)
+    return (
+      <section className="geographic-map route-geographic">
+        <button className="outline" onClick={() => setGeographic(false)}>
+          Route diagram
+        </button>
+        <Suspense fallback={<p>Loading map…</p>}>
+          <RouteStreetMap route={r} selected={selected} select={select} />
+        </Suspense>
+      </section>
+    );
   const japan =
     (r.id === "japan-rail" || ("source" in r && r.source === "japan-rail")) &&
     r.stops.length === 5;
@@ -65,6 +81,15 @@ export function RouteMap({
           {walk ? i ? <TrainFront /> : "•" : i + 1}
         </button>
       ))}
+      {!walk && (
+        <button
+          type="button"
+          className="route-map-toggle outline"
+          onClick={() => setGeographic(true)}
+        >
+          <MapPin /> Street map
+        </button>
+      )}
       <small>
         {walk ? "Illustrative walk" : "Route diagram"}
         {selected >= 0 && !walk ? " · " + r.stops[selected]?.name : ""}
