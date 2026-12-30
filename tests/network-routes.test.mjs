@@ -100,3 +100,16 @@ test("a ferry or cable trace does not use an unconnected distant network", () =>
   assert.equal(traceRail(lines, [0, 0.02], end, zoom, "boat"), undefined);
   assert.equal(traceRail(lines, [0, 0.02], end, zoom, "cable"), undefined);
 });
+
+test("illustrative round trips preserve endpoints and bow in opposite directions", async () => {
+  const { illustrativeConnection } = await import("../src/route-math.ts");
+  const a = [-43.2,-22.91], b = [-44.16,-23.14];
+  const outbound = illustrativeConnection(a,b);
+  const inbound = illustrativeConnection(b,a);
+  assert.deepEqual(outbound[0],a);
+  assert.deepEqual(outbound.at(-1),b);
+  assert.deepEqual(inbound[0],b);
+  assert.deepEqual(inbound.at(-1),a);
+  assert.ok(Math.abs(outbound[12][1]-inbound[12][1]) > 0.1);
+  assert.ok(outbound.every(p => p.every(Number.isFinite)));
+});

@@ -10,7 +10,7 @@ import {
   travelModes,
   type LocationPrecision,
 } from "./map-paths";
-import { distanceMeters } from "./route-math";
+import { distanceMeters, illustrativeConnection } from "./route-math";
 import {
   inferMode,
   routeLegs,
@@ -357,28 +357,30 @@ export function StreetMap({
       color: string,
       dashed?: string,
       routed = false,
+      illustrative = false,
     ) {
       if (points.length < 2) return;
       layers.push(
         L.polyline(points.map(latLng), {
           pane: "routePane",
           color: dark ? "#111d32" : "#fffcf0",
-          weight: routed ? 9 : 6,
+          weight: routed ? 9 : illustrative ? 8 : 6,
           opacity: 0.95,
           interactive: false,
         }),
         L.polyline(points.map(latLng), {
           pane: "routePane",
           color,
-          weight: routed ? 5 : 3,
+          weight: routed ? 5 : illustrative ? 4 : 3,
           dashArray: dashed,
           lineCap: "round",
           lineJoin: "round",
-          opacity: routed ? 1 : 0.85,
+          opacity: routed || illustrative ? 1 : 0.85,
           interactive: false,
           className: routed
             ? "atlas-sequence-line atlas-routed-line"
-            : "atlas-sequence-line atlas-unrouted-line",
+            : "atlas-sequence-line atlas-unrouted-line" +
+              (illustrative ? " atlas-illustrative-line" : ""),
         }),
       );
     }
@@ -403,14 +405,42 @@ export function StreetMap({
         if (distanceMeters(leg.to.point, points.at(-1)!) > 25)
           line([points.at(-1)!, leg.to.point], gray, "4 7");
       } else {
-        line([leg.from.point, leg.to.point], gray, "5 7");
+        const points = illustrativeConnection(leg.from.point, leg.to.point);
+        line(points, blue, leg.mode === "walk" ? "2 7" : "9 7", false, true);
+        const start = map.latLngToLayerPoint(latLng(points[0]));
+        const end = map.latLngToLayerPoint(latLng(points.at(-1)!));
+        if (start.distanceTo(end) > 100) {
+          const mid = Math.floor(points.length / 2);
+          const before = map.latLngToLayerPoint(latLng(points[mid - 1]));
+          const after = map.latLngToLayerPoint(latLng(points[mid + 1]));
+          const angle =
+            (Math.atan2(after.y - before.y, after.x - before.x) * 180) /
+            Math.PI;
+          layers.push(
+            L.marker(latLng(points[mid]), {
+              pane: "routePane",
+              keyboard: false,
+              interactive: false,
+              icon: L.divIcon({
+                className: "atlas-journey-direction",
+                iconSize: [19, 19],
+                html:
+                  '<span style="transform:rotate(' +
+                  angle +
+                  "deg);color:" +
+                  blue +
+                  '">›</span>',
+              }),
+            }),
+          );
+        }
       }
     }
     const layer = L.layerGroup(layers).addTo(map);
     return () => {
       layer.remove();
     };
-  }, [routeSignature, ready, dark]);
+  }, [routeSignature, ready, dark, view]);
 
   useEffect(() => {
     const map = mapRef.current;
@@ -604,7 +634,7 @@ export function StreetMap({
             )}
             {routeCount < routedLegs.length && (
               <>
-                <span className="unrouted" /> Unresolved leg
+                <span className="unrouted" /> Illustrative route
               </>
             )}
             {missingLegs.length > 0 && (
@@ -754,7 +784,9 @@ export function StreetMap({
             >
               Fix the map
             </a>
-            . Network estimates do not confirm services, operators or schedules.
+            . Dashed illustrative routes show the general journey direction when
+            geometry is unavailable. Network estimates do not confirm services,
+            operators or schedules.
           </small>
           {routedLegs.map((leg, index) => {
             const result = resultFor(leg);
