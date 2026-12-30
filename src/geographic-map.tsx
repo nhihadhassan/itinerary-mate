@@ -9,12 +9,18 @@ export function GeographicMap({
   trip,
   day,
   select,
+  compact = false,
+  initialFilter = "all",
+  focusId,
 }: {
   trip: Trip;
   day?: number;
   select: (item: Entry) => void;
+  compact?: boolean;
+  initialFilter?: "all" | "day";
+  focusId?: string;
 }) {
-  const [filter, setFilter] = useState<"all" | "day">("all");
+  const [filter, setFilter] = useState<"all" | "day">(initialFilter);
   const [active, setActive] = useState("");
   const [focusRequest, requestFocus] = useState(0);
   const [automatic, setAutomatic] = useState(() => {
@@ -79,6 +85,7 @@ export function GeographicMap({
             point: location.point,
             address: entry.address,
             day: entry.day,
+            ...(filter === "day" ? { number: entries.indexOf(entry) + 1 } : {}),
             done: entry.done,
             city: location.city,
             ...(match
@@ -100,7 +107,8 @@ export function GeographicMap({
       : [];
   });
   const shown = [...pins, ...cityPins];
-  const chosen = shown.find((p) => p.id === active);
+  const selectedId = active || focusId || "";
+  const chosen = shown.find((p) => p.id === selectedId);
   const unresolved = entries.filter((i) => !pins.some((p) => p.id === i.id));
   function navigate(p: Pin) {
     return (
@@ -117,94 +125,121 @@ export function GeographicMap({
     requestFocus((n) => n + 1);
   }
   return (
-    <section className="geographic-map">
-      <div className="row">
-        <h2>Explore the map</h2>
-        <div className="map-controls" aria-label="Map filters">
-          <button
-            type="button"
-            aria-pressed={filter === "all"}
-            onClick={() => {
-              setFilter("all");
-              setActive("");
-            }}
-          >
-            All
-          </button>
-          <button
-            type="button"
-            aria-pressed={filter === "day"}
-            onClick={() => {
-              setFilter("day");
-              setActive("");
-            }}
-          >
-            Day {day}
-          </button>
-        </div>
-      </div>
-      <StreetMap
-        pins={shown}
-        active={active}
-        focusRequest={focusRequest}
-        choose={choose}
-      />
-      <div className="geo-lookup-options">
-        <label className="geo-auto-lookup">
-          <input
-            type="checkbox"
-            checked={automatic}
-            onChange={(event) => {
-              const enabled = event.target.checked;
-              setAutomatic(enabled);
-              try {
-                localStorage.setItem(
-                  "atlas-automatic-addresses",
-                  enabled ? "on" : "off",
-                );
-              } catch {}
-            }}
-          />
-          Automatically locate addresses
-        </label>
-        <small>
-          Saved addresses and destination context are sent to{" "}
-          <a href="https://photon.komoot.io/" target="_blank" rel="noreferrer">
-            Photon
-          </a>{" "}
-          and{" "}
-          <a
-            href="https://www.openstreetmap.org/copyright"
-            target="_blank"
-            rel="noreferrer"
-          >
-            OpenStreetMap data
-          </a>
-          . Matches are saved on this device.
-        </small>
-        {pending > 0 && (
-          <small role="status">
-            Locating {pending} {pending === 1 ? "address" : "addresses"}…
-          </small>
-        )}
-        {automatic && unavailable && (
-          <div className="geo-lookup-retry">
-            <small role="status">
-              Address lookup is temporarily unavailable. Try again in a minute.
-            </small>
-            <button className="outline" onClick={() => setRetry((n) => n + 1)}>
-              Retry lookup
+    <section className={"geographic-map" + (compact ? " compact-geo-map" : "")}>
+      {!compact && (
+        <div className="row">
+          <h2>Explore the map</h2>
+          <div className="map-controls" aria-label="Map filters">
+            <button
+              type="button"
+              aria-pressed={filter === "all"}
+              onClick={() => {
+                setFilter("all");
+                setActive("");
+              }}
+            >
+              All
+            </button>
+            <button
+              type="button"
+              aria-pressed={filter === "day"}
+              onClick={() => {
+                setFilter("day");
+                setActive("");
+              }}
+            >
+              Day {day}
             </button>
           </div>
-        )}
-        {automatic && paused && (
+        </div>
+      )}
+      {compact && !shown.length ? (
+        <p className="geo-empty-day">
+          Add a place with an address to see it on the map.
+        </p>
+      ) : (
+        <StreetMap
+          pins={shown}
+          sequence={
+            filter === "day"
+              ? pins.map((pin) => pin.point)
+              : trip.stops.flatMap((stop) => {
+                  const point = cityPoint(stop.name, trip.country);
+                  return point ? [point] : [];
+                })
+          }
+          focusZoom={focusId ? 16 : 14}
+          active={selectedId}
+          focusRequest={focusRequest}
+          choose={choose}
+        />
+      )}
+      {!compact && (
+        <div className="geo-lookup-options">
+          <label className="geo-auto-lookup">
+            <input
+              type="checkbox"
+              checked={automatic}
+              onChange={(event) => {
+                const enabled = event.target.checked;
+                setAutomatic(enabled);
+                try {
+                  localStorage.setItem(
+                    "atlas-automatic-addresses",
+                    enabled ? "on" : "off",
+                  );
+                } catch {}
+              }}
+            />
+            Automatically locate addresses
+          </label>
           <small>
-            Address lookup is paused while offline or after the daily lookup
-            allowance.
+            Saved addresses and destination context are sent to{" "}
+            <a
+              href="https://photon.komoot.io/"
+              target="_blank"
+              rel="noreferrer"
+            >
+              Photon
+            </a>{" "}
+            and{" "}
+            <a
+              href="https://www.openstreetmap.org/copyright"
+              target="_blank"
+              rel="noreferrer"
+            >
+              OpenStreetMap data
+            </a>
+            . Matches are saved on this device.
           </small>
-        )}
-      </div>
-      {chosen && (
+          {pending > 0 && (
+            <small role="status">
+              Locating {pending} {pending === 1 ? "address" : "addresses"}…
+            </small>
+          )}
+          {automatic && unavailable && (
+            <div className="geo-lookup-retry">
+              <small role="status">
+                Address lookup is temporarily unavailable. Try again in a
+                minute.
+              </small>
+              <button
+                className="outline"
+                onClick={() => setRetry((n) => n + 1)}
+              >
+                Retry lookup
+              </button>
+            </div>
+          )}
+          {automatic && paused && (
+            <small>
+              Address lookup is paused while offline or after the daily lookup
+              allowance.
+            </small>
+          )}
+        </div>
+      )}
+      {chosen && (!compact || active) && (
         <div className="geo-detail">
           <MapPin />
           <div>
@@ -254,68 +289,70 @@ export function GeographicMap({
           stop.
         </p>
       )}
-      <div className="geo-list">
-        {shown.map((p, i) => (
-          <div className="geo-row" key={p.id}>
-            <button
-              type="button"
-              onClick={() => choose(p)}
-              aria-label={"Show on map: " + p.title}
-              className={active === p.id ? "selected" : ""}
-            >
-              <b>{i + 1}</b>
-              {p.title}{" "}
-              {p.precision === "street" && <small>Street-level</small>}
-              {p.day !== undefined && (
-                <small>
-                  {p.done ? "Completed" : p.day ? "Day " + p.day : "Saved"}
-                </small>
-              )}
-            </button>
-            <a
-              href={navigate(p)}
-              target="_blank"
-              rel="noreferrer"
-              aria-label={"Open directions for " + p.title}
-            >
-              <ArrowUpRight />
-            </a>
-          </div>
-        ))}
-        {unresolved.length > 0 && (
-          <>
-            <h3>Locations to resolve · {unresolved.length}</h3>
-            {unresolved.map((i) => (
-              <div className="geo-row" key={i.id}>
-                <button type="button" onClick={() => select(i)}>
-                  {i.title}
-                  {lookupById.get(i.id)?.status === "pending" && (
-                    <small>Locating…</small>
-                  )}
-                  {lookupById.get(i.id)?.status === "unmatched" && (
-                    <small>No match</small>
-                  )}
-                </button>
-                <a
-                  href={
-                    "https://www.google.com/maps/search/?api=1&query=" +
-                    encodeURIComponent(
-                      [i.title, i.address, trip.country]
-                        .filter(Boolean)
-                        .join(", "),
-                    )
-                  }
-                  target="_blank"
-                  rel="noreferrer"
-                  aria-label={"Search for " + i.title}
-                >
-                  <ArrowUpRight />
-                </a>
-              </div>
-            ))}
-          </>
-        )}
-      </div>
+      {!compact && (
+        <div className="geo-list">
+          {shown.map((p, i) => (
+            <div className="geo-row" key={p.id}>
+              <button
+                type="button"
+                onClick={() => choose(p)}
+                aria-label={"Show on map: " + p.title}
+                className={active === p.id ? "selected" : ""}
+              >
+                <b>{i + 1}</b>
+                {p.title}{" "}
+                {p.precision === "street" && <small>Street-level</small>}
+                {p.day !== undefined && (
+                  <small>
+                    {p.done ? "Completed" : p.day ? "Day " + p.day : "Saved"}
+                  </small>
+                )}
+              </button>
+              <a
+                href={navigate(p)}
+                target="_blank"
+                rel="noreferrer"
+                aria-label={"Open directions for " + p.title}
+              >
+                <ArrowUpRight />
+              </a>
+            </div>
+          ))}
+          {unresolved.length > 0 && (
+            <>
+              <h3>Locations to resolve · {unresolved.length}</h3>
+              {unresolved.map((i) => (
+                <div className="geo-row" key={i.id}>
+                  <button type="button" onClick={() => select(i)}>
+                    {i.title}
+                    {lookupById.get(i.id)?.status === "pending" && (
+                      <small>Locating…</small>
+                    )}
+                    {lookupById.get(i.id)?.status === "unmatched" && (
+                      <small>No match</small>
+                    )}
+                  </button>
+                  <a
+                    href={
+                      "https://www.google.com/maps/search/?api=1&query=" +
+                      encodeURIComponent(
+                        [i.title, i.address, trip.country]
+                          .filter(Boolean)
+                          .join(", "),
+                      )
+                    }
+                    target="_blank"
+                    rel="noreferrer"
+                    aria-label={"Search for " + i.title}
+                  >
+                    <ArrowUpRight />
+                  </a>
+                </div>
+              ))}
+            </>
+          )}
+        </div>
+      )}
     </section>
   );
 }

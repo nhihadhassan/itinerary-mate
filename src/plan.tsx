@@ -22,7 +22,6 @@ import {
 } from "lucide-react";
 import { useAtlas, Sheet, Back } from "./context";
 import { Art, Scene } from "./art";
-import { RouteMap } from "./map";
 import { AtlasCalendar } from "./calendar";
 import { IdeasBoard, DayIdeas } from "./ideas";
 import { PlanningChoice } from "./start-choice";
@@ -500,8 +499,7 @@ function Planner({
       after: Trip;
       label: string;
     }>(),
-    [ticket, file] = useState<{ key: string; blob: Blob }>(),
-    [selected, select] = useState(0);
+    [ticket, file] = useState<{ key: string; blob: Blob }>();
   useEffect(() => {
     const value = Number(params.get("day"));
     if (value >= 1 && value <= days(t)) set(value);
@@ -1077,29 +1075,36 @@ function Planner({
               </section>
             }
           >
-            <GeographicMap key={t.id} trip={t} day={d} select={change} />
+            <GeographicMap
+              key={t.id}
+              trip={t}
+              day={d}
+              select={change}
+              initialFilter={sample ? "day" : "all"}
+            />
           </Suspense>
-        ) : !sample &&
-          !places &&
-          t.items.some(
-            (i) =>
-              !i.day &&
-              !fixed(i) &&
-              (!experienceFor(i) || experienceFor(i)?.city === title),
-          ) ? (
-          <DayIdeas trip={t} day={d} open={change} />
-        ) : (
-          <RouteMap
-            r={t}
-            selected={selected}
-            select={(i) => {
-              select(i);
-              if (!sample)
-                set(1 + t.stops.slice(0, i).reduce((n, s) => n + s.nights, 0));
-            }}
-            walk={sample && active && next?.title === "Inca Rail"}
-          />
-        )}
+        ) : !places ? (
+          <section className="plan-map-column">
+            <Suspense fallback={<p>Loading map…</p>}>
+              <GeographicMap
+                key={t.id + ":" + d}
+                trip={t}
+                day={d}
+                select={change}
+                compact
+                initialFilter="day"
+                focusId={active ? next?.id : undefined}
+              />
+            </Suspense>
+            {!sample &&
+              t.items.some(
+                (i) =>
+                  !i.day &&
+                  !fixed(i) &&
+                  (!experienceFor(i) || experienceFor(i)?.city === title),
+              ) && <DayIdeas trip={t} day={d} open={change} />}
+          </section>
+        ) : null}
       </div>
       {edit && (
         <Sheet

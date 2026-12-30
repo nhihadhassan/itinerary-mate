@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
-import { Minus, Plus, RotateCcw } from "lucide-react";
+import { Minus, Plus, RotateCcw, Layers } from "lucide-react";
 import type { Point } from "./guides";
 import type { Route } from "./domain";
 import { cityPoint } from "./map-locations";
@@ -13,6 +13,7 @@ export type Pin = {
   point: Point;
   address: string;
   day?: number;
+  number?: number;
   done?: boolean;
   city?: boolean;
   matchLabel?: string;
@@ -33,6 +34,7 @@ function outline(polygons: number[][][][]) {
       fillColor: "#e9e5d1",
       fillOpacity: 1,
       interactive: false,
+      className: "atlas-offline-land",
     },
   );
 }
@@ -41,18 +43,44 @@ export function StreetMap({
   pins,
   active,
   focusRequest = 0,
+  sequence = [],
+  focusZoom = 14,
   choose,
 }: {
   pins: Pin[];
   active: string;
   focusRequest?: number;
+  sequence?: Point[];
+  focusZoom?: number;
   choose: (pin: Pin) => void;
 }) {
   const canvas = useRef<HTMLDivElement>(null);
   const mapRef = useRef<L.Map | null>(null);
-  const [street, setStreet] = useState(() => navigator.onLine);
+  const [mode, setMode] = useState<"illustrated" | "street" | "offline">(() =>
+    navigator.onLine ? "illustrated" : "offline",
+  );
+  const [dark, setDark] = useState(
+    () => document.documentElement.dataset.theme === "dark",
+  );
+  const [layersOpen, showLayers] = useState(false);
+  const [vectorReady, setVectorReady] = useState(false);
+  const [fallback, setFallback] = useState(false);
+  const vectorRef = useRef<L.MaplibreGL | null>(null);
+  const darkRef = useRef(dark);
+  darkRef.current = dark;
+  useEffect(() => {
+    const update = () =>
+      setDark(document.documentElement.dataset.theme === "dark");
+    const observer = new MutationObserver(update);
+    observer.observe(document.documentElement, {
+      attributes: true,
+      attributeFilter: ["data-theme"],
+    });
+    return () => observer.disconnect();
+  }, []);
   const [tileFailure, setTileFailure] = useState(false);
   const [ready, setReady] = useState(false);
+  const [nearViewport, setNearViewport] = useState(false);
   const [view, setView] = useState(0);
   const pinsRef = useRef(pins);
   pinsRef.current = pins;
@@ -80,6 +108,8 @@ export function StreetMap({
       maxZoom: 19,
       scrollWheelZoom: false,
       worldCopyJump: true,
+      zoomAnimation: false,
+      fadeAnimation: false,
       attributionControl: false,
     }).setView([15, 0], 2);
     mapRef.current = map;
@@ -103,9 +133,22 @@ export function StreetMap({
       map.invalidateSize({ pan: false }),
     );
     observer.observe(canvas.current);
+    // Start online tiles when the user can see or is about to reach the map.
+    // This matters for the day map below a long itinerary on a phone.
+    const visibility = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((entry) => entry.isIntersecting)) {
+          setNearViewport(true);
+          visibility.disconnect();
+        }
+      },
+      { rootMargin: "160px" },
+    );
+    visibility.observe(canvas.current);
     setReady(true);
     return () => {
       observer.disconnect();
+      visibility.disconnect();
       map.remove();
       mapRef.current = null;
     };
@@ -118,7 +161,7 @@ export function StreetMap({
   }, [pinKey, ready]);
 
   useEffect(() => {
-    if (!ready || !mapRef.current || !street) return;
+    if (!ready || !nearViewport || !mapRef.current || mode !== "street") return;
     setTileFailure(false);
     const tiles = L.tileLayer(tileUrl, {
       maxZoom: 19,
@@ -140,16 +183,123 @@ export function StreetMap({
     return () => {
       tiles.remove();
     };
-  }, [street, ready]);
+  }, [mode, ready, nearViewport]);
+
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!ready || !nearViewport || !map || mode !== "illustrated") return;
+    let disposed = false;
+    let layer: L.MaplibreGL | undefined;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let loaded = false;
+    setVectorReady(false);
+    setFallback(false);
+    function useStreets() {
+      if (disposed) return;
+      setFallback(true);
+      setMode("street");
+    }
+    async function mount() {
+      const context = document.createElement("canvas").getContext("webgl2");
+      if (!context) {
+        useStreets();
+        return;
+      }
+      context.getExtension("WEBGL_lose_context")?.loseContext();
+      const { illustratedLayer } = await import("./illustrated-map");
+      if (disposed || !map) return;
+      const pane = map.getPane("tilePane");
+      if (pane) pane.style.zIndex = "450";
+      layer = illustratedLayer(darkRef.current);
+      layer.addTo(map);
+      vectorRef.current = layer;
+      const gl = layer.getMaplibreMap();
+      gl.once("load", () => {
+        if (disposed) return;
+        loaded = true;
+        setVectorReady(true);
+        if (timer) clearTimeout(timer);
+      });
+      gl.on("error", (event) => {
+        // A missing elevation tile should leave the vector roads available.
+        if (!loaded && "sourceId" in event && event.sourceId === "osm")
+          useStreets();
+      });
+      gl.getCanvas().addEventListener("webglcontextlost", useStreets, {
+        once: true,
+      });
+      timer = setTimeout(() => {
+        if (!loaded) useStreets();
+      }, 16000);
+    }
+    mount().catch(useStreets);
+    return () => {
+      disposed = true;
+      if (timer) clearTimeout(timer);
+      vectorRef.current = null;
+      if (layer && map.hasLayer(layer)) {
+        try {
+          layer.remove();
+        } catch {}
+      }
+    };
+  }, [mode, ready, nearViewport]);
+
+  useEffect(() => {
+    const layer = vectorRef.current;
+    if (!layer) return;
+    let disposed = false;
+    import("./illustrated-map")
+      .then(({ atlasMapStyle }) => {
+        if (!disposed && vectorRef.current === layer)
+          layer.getMaplibreMap().setStyle(atlasMapStyle(dark));
+      })
+      .catch(() => {});
+    return () => {
+      disposed = true;
+    };
+  }, [dark]);
+
+  const sequenceKey = JSON.stringify(sequence);
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !ready || sequence.length < 2) return;
+    const pane = map.getPane("routePane") || map.createPane("routePane");
+    pane.style.zIndex = "500";
+    const points = sequence.map(latLng);
+    const layer = L.layerGroup([
+      L.polyline(points, {
+        pane: "routePane",
+        color: dark ? "#111d32" : "#fffcf0",
+        weight: 8,
+        opacity: 0.94,
+        interactive: false,
+      }),
+      L.polyline(points, {
+        pane: "routePane",
+        color: dark ? "#787dff" : "#202bff",
+        weight: 4,
+        dashArray: "5 7",
+        lineCap: "round",
+        lineJoin: "round",
+        opacity: 1,
+        interactive: false,
+        className: "atlas-sequence-line",
+      }),
+    ]).addTo(map);
+    return () => {
+      layer.remove();
+    };
+  }, [sequenceKey, ready, dark]);
 
   useEffect(() => {
     const map = mapRef.current;
     const chosen = pinsRef.current.find((p) => p.id === active);
     if (!map || !ready || !chosen) return;
-    map.setView(latLng(chosen.point), Math.max(map.getZoom(), 14), {
+    map.setView(latLng(chosen.point), Math.max(map.getZoom(), focusZoom), {
       animate: false,
     });
-  }, [active, pinKey, ready, focusRequest]);
+  }, [active, pinKey, ready, focusRequest, focusZoom]);
 
   useEffect(() => {
     const map = mapRef.current;
@@ -158,7 +308,10 @@ export function StreetMap({
     const groups: { pins: Pin[]; position: L.Point }[] = [];
     for (const pin of pins) {
       const position = map.latLngToContainerPoint(latLng(pin.point));
-      const group = groups.find((g) => g.position.distanceTo(position) < 38);
+      const group = groups.find(
+        (g) =>
+          g.position.distanceTo(position) < (sequence.length > 1 ? 17 : 38),
+      );
       if (group) group.pins.push(pin);
       else groups.push({ pins: [pin], position });
     }
@@ -176,12 +329,14 @@ export function StreetMap({
             (selected ? " selected" : "") +
             (cluster ? " cluster" : ""),
           html: cluster
-            ? String(group.pins.length)
-            : pin.done
-              ? "✓"
-              : pin.day
-                ? String(pins.indexOf(pin) + 1)
-                : "☆",
+            ? String(group.pins.length) + "×"
+            : pin.number !== undefined
+              ? String(pin.number)
+              : pin.done
+                ? "✓"
+                : pin.day
+                  ? String(pins.indexOf(pin) + 1)
+                  : "☆",
           iconSize: cluster ? [38, 38] : [32, 32],
         }),
         zIndexOffset: selected ? 1000 : 0,
@@ -193,6 +348,20 @@ export function StreetMap({
           (cluster ? "Map locations: " : "Map marker: ") + names,
         );
       marker.getElement()?.setAttribute("aria-pressed", String(selected));
+      if (
+        !cluster &&
+        (selected || (sequence.length > 1 && map.getZoom() >= 8))
+      ) {
+        const label = document.createElement("span");
+        label.textContent = pin.title;
+        marker.bindTooltip(label, {
+          permanent: true,
+          direction: "top",
+          offset: L.point(0, -17),
+          className: "atlas-map-label",
+          opacity: 1,
+        });
+      }
       marker.on("click", () => {
         chooseRef.current(pin);
         if (cluster)
@@ -205,17 +374,57 @@ export function StreetMap({
     return () => {
       layer.remove();
     };
-  }, [pins, active, ready, view]);
+  }, [pins, active, ready, view, sequenceKey]);
 
   return (
     <>
-      <div className="geo-canvas">
+      <div
+        className="geo-canvas"
+        data-map-mode={mode}
+        data-map-theme={dark ? "dark" : "light"}
+        data-map-zoom={mapRef.current?.getZoom() ?? 2}
+        data-illustrated-ready={vectorReady && mode === "illustrated"}
+      >
         <div
           ref={canvas}
           className="leaflet-canvas"
           role="region"
           aria-label="Interactive trip map"
         />
+        <div className="geo-layer-control">
+          <button
+            type="button"
+            aria-label="Map layers"
+            aria-expanded={layersOpen}
+            onClick={() => showLayers((v) => !v)}
+          >
+            <Layers />
+          </button>
+          {layersOpen && (
+            <div className="geo-layer-menu">
+              {(
+                [
+                  ["illustrated", "Illustrated terrain"],
+                  ["street", "Street map"],
+                  ["offline", "Offline overview"],
+                ] as const
+              ).map(([value, label]) => (
+                <button
+                  key={value}
+                  type="button"
+                  aria-pressed={mode === value}
+                  onClick={() => {
+                    setFallback(false);
+                    setMode(value);
+                    showLayers(false);
+                  }}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
         <div className="geo-zoom">
           <button
             type="button"
@@ -235,24 +444,74 @@ export function StreetMap({
             <RotateCcw />
           </button>
         </div>
+        {sequence.length > 1 && (
+          <small className="geo-sequence-key">
+            <span /> Stop sequence
+          </small>
+        )}
         <small className="geo-credit">
-          Approximate locations · Natural Earth{street ? " · " : ""}
-          {street ? (
-            <a
-              href="https://www.openstreetmap.org/copyright"
-              target="_blank"
-              rel="noreferrer"
-            >
-              © OpenStreetMap contributors
-            </a>
-          ) : null}
+          {mode === "offline" ? (
+            "Natural Earth"
+          ) : (
+            <>
+              {mode === "illustrated" && (
+                <>
+                  <a
+                    href="https://openfreemap.org/"
+                    target="_blank"
+                    rel="noreferrer"
+                  >
+                    OpenFreeMap
+                  </a>{" "}
+                  ·{" "}
+                  <a
+                    href="https://www.openmaptiles.org/"
+                    target="_blank"
+                    rel="noreferrer"
+                  >
+                    OpenMapTiles
+                  </a>{" "}
+                  ·{" "}
+                  <a
+                    href="https://github.com/tilezen/joerd/blob/master/docs/attribution.md"
+                    target="_blank"
+                    rel="noreferrer"
+                  >
+                    Mapzen terrain
+                  </a>{" "}
+                  ·{" "}
+                </>
+              )}
+              <a
+                href="https://www.openstreetmap.org/copyright"
+                target="_blank"
+                rel="noreferrer"
+              >
+                © OpenStreetMap
+              </a>
+            </>
+          )}
         </small>
       </div>
       <div className="geo-map-options">
-        <button className="outline" onClick={() => setStreet((v) => !v)}>
-          {street ? "Offline overview" : "Show street map"}
+        <button
+          className="outline"
+          onClick={() => {
+            setFallback(false);
+            setMode(mode === "offline" ? "illustrated" : "offline");
+          }}
+        >
+          {mode === "offline" ? "Show illustrated map" : "Offline overview"}
         </button>
-        {street && tileFailure && (
+        {mode === "illustrated" && !vectorReady && (
+          <small role="status">Loading illustrated terrain…</small>
+        )}
+        {fallback && (
+          <small role="status">
+            Illustrated terrain is unavailable. Showing the street map.
+          </small>
+        )}
+        {mode === "street" && tileFailure && (
           <small role="status">
             Some streets are unavailable. The offline outline and pins are still
             available.
@@ -285,6 +544,7 @@ export function RouteStreetMap({
             point,
             city: true,
             day: i + 1,
+            number: i + 1,
           },
         ]
       : [];
@@ -293,6 +553,7 @@ export function RouteStreetMap({
     <>
       <StreetMap
         pins={pins}
+        sequence={pins.map((p) => p.point)}
         active={
           focused || selected !== firstSelection.current ? String(selected) : ""
         }

@@ -78,10 +78,20 @@ export function Privacy() {
         <li>Supabase runs sync and stores synced and shared plans.</li>
         <li>Google handles Google sign-in if you choose it.</li>
         <li>
-          The street map uses OpenStreetMap tiles. OpenStreetMap receives map
-          tile locations, your IP address and the Atlas site origin when your
-          browser loads the map. Choose Offline overview to use the bundled map
-          without requesting street tiles.
+          The illustrated map uses OpenFreeMap vector tiles and Mapzen Terrain
+          Tiles hosted on Amazon S3. The street layer uses OpenStreetMap tiles.
+          These services receive requested tile locations, your IP address and
+          the Atlas site origin. Choose Offline overview to use the bundled map
+          without requesting online map tiles. The elevation sources and their
+          credits are listed in the{" "}
+          <a
+            href="https://github.com/tilezen/joerd/blob/master/docs/attribution.md"
+            target="_blank"
+            rel="noreferrer"
+          >
+            terrain data attribution
+          </a>
+          .
         </li>
         <li>
           Automatic address lookup sends saved place addresses and destination

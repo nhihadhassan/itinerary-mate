@@ -12,6 +12,8 @@ const regionalCities: Record<string, Point> = {
   "peru:ollantaytambo": [-72.265, -13.258],
   "peru:aguas calientes": [-72.524, -13.155],
   "peru:machu picchu": [-72.545, -13.163],
+  "peru:maras": [-72.155829, -13.3344523],
+  "japan:hakone": [139.1068849, 35.2323662],
 };
 
 export function cityPoint(name: string, country: string): Point | undefined {
@@ -66,6 +68,18 @@ export function entryLocation(
       if (point) return { point, city: false };
     }
   } catch {}
+  // Curated regional landmarks for the sample route, using approximate
+  // OpenStreetMap coordinates checked through Photon (December 2026).
+  if (normalize(trip.country) === "peru") {
+    const title = normalize(entry.title);
+    const address = normalize(entry.address);
+    if (title === "moray" && address === "moray")
+      return { point: [-72.1939336, -13.3306551], city: false };
+    if (title === "maras salt mines" && address === "maras")
+      return { point: [-72.1562363, -13.3000819], city: false };
+    if (address === "ollantaytambo station")
+      return { point: [-72.2705005, -13.2630725], city: false };
+  }
   const known = experienceFor(entry);
   if (
     known?.point &&

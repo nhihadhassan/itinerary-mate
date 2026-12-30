@@ -15,16 +15,16 @@ export function RouteMap({
   select: (i: number) => void;
   walk?: boolean;
 }) {
-  const [geographic, setGeographic] = useState(false);
+  const [geographic, setGeographic] = useState(true);
   if (geographic && !walk)
     return (
       <section className="geographic-map route-geographic">
-        <button className="outline" onClick={() => setGeographic(false)}>
-          Route diagram
-        </button>
         <Suspense fallback={<p>Loading map…</p>}>
           <RouteStreetMap route={r} selected={selected} select={select} />
         </Suspense>
+        <button className="outline" onClick={() => setGeographic(false)}>
+          Route diagram
+        </button>
       </section>
     );
   const japan =
@@ -87,7 +87,7 @@ export function RouteMap({
           className="route-map-toggle outline"
           onClick={() => setGeographic(true)}
         >
-          <MapPin /> Street map
+          <MapPin /> Illustrated map
         </button>
       )}
       <small>

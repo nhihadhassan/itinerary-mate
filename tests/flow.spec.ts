@@ -74,7 +74,7 @@ test("new plan survives offline reload", async ({
 });
 test("travel day and model fallback", async ({ page }) => {
   await page.goto("/trips/sample/today");
-  await expect(page.getByText("Inca Rail")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Inca Rail", exact: true })).toBeVisible();
   await page.getByText("Mark done").click();
   await expect(page.locator(".planner h1")).toHaveText("Hotel check-in");
   await page.getByText("Undo").click();
