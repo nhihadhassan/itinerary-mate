@@ -1,0 +1,332 @@
+{
+  "christ": {
+    "path": "/experience-photos/christ.webp",
+    "source": "https://commons.wikimedia.org/wiki/File:Christ-Redeemer-Rio-de-Janeiro.jpg",
+    "title": "Christ-Redeemer-Rio-de-Janeiro.jpg",
+    "author": "acediscovery",
+    "license": "CC BY 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by/4.0",
+    "caption": "Christ the Redeemer statue in Rio de Janeiro, photographed from the base",
+    "context": false
+  },
+  "parque-lage": {
+    "path": "/experience-photos/parque-lage.webp",
+    "source": "https://commons.wikimedia.org/wiki/File:Parque_Lage,_vista_interior.JPG",
+    "title": "Parque Lage, vista interior.JPG",
+    "author": "Homero A Junior",
+    "license": "CC BY-SA 3.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/3.0",
+    "caption": "Prédio principal com Cristo no alto, vista interior vertical",
+    "context": false
+  },
+  "sugarloaf": {
+    "path": "/experience-photos/sugarloaf.webp",
+    "source": "https://commons.wikimedia.org/wiki/File:Sugarloaf_Mountain.jpg",
+    "title": "Sugarloaf Mountain.jpg",
+    "author": "Rodrigo Soldon",
+    "license": "CC BY 2.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by/2.0",
+    "caption": "O morro do Pão de Açúcar é uma montanha sem vegetação em sua quase totalidade, sendo um bloco único de granito que sofreu alterações por pressão e temperatura, emergindo com o choq",
+    "context": false
+  },
+  "urca": {
+    "path": "/experience-photos/urca.webp",
+    "source": "https://commons.wikimedia.org/wiki/File:Urca_-_Rio_de_Janeiro.jpg",
+    "title": "Urca - Rio de Janeiro.jpg",
+    "author": "Celso Abreu",
+    "license": "CC BY 2.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by/2.0",
+    "caption": "Urca neighborhood near the bar",
+    "context": true
+  },
+  "ipanema": {
+    "path": "/experience-photos/ipanema.webp",
+    "source": "https://commons.wikimedia.org/wiki/File:Ipanema_Beach_Rio.jpg",
+    "title": "Ipanema Beach Rio.jpg",
+    "author": "Cesvieira",
+    "license": "CC BY-SA 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+    "caption": "Não existe não existe nada tão belo igual ao Rio de Janeiro.",
+    "context": false
+  },
+  "arpoador": {
+    "path": "/experience-photos/arpoador.webp",
+    "source": "https://commons.wikimedia.org/wiki/File:Sunset_at_Arpoador1.jpg",
+    "title": "Sunset at Arpoador1.jpg",
+    "author": "uwe kempa",
+    "license": "CC BY-SA 2.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/2.0",
+    "caption": "Rio de Janeiro",
+    "context": false
+  },
+  "copacabana": {
+    "path": "/experience-photos/copacabana.webp",
+    "source": "https://commons.wikimedia.org/wiki/File:Copacabana_beach.jpg",
+    "title": "Copacabana beach.jpg",
+    "author": "Luca Gebara",
+    "license": "CC BY-SA 3.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/3.0",
+    "caption": "Praia de Copacabana (Rio de Janeiro/Brasil)",
+    "context": false
+  },
+  "samba": {
+    "path": "/experience-photos/samba.webp",
+    "source": "https://commons.wikimedia.org/wiki/File:Pedra_do_Sal.jpg",
+    "title": "Pedra do Sal.jpg",
+    "author": "W alex21",
+    "license": "CC BY-SA 3.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/3.0",
+    "caption": "The Pedra do Sal venue, not a current event",
+    "context": true
+  },
+  "selaron": {
+    "path": "/experience-photos/selaron.webp",
+    "source": "https://commons.wikimedia.org/wiki/File:Escadaria_Selaron_01_Rio_CH.jpg",
+    "title": "Escadaria Selaron 01 Rio CH.jpg",
+    "author": "Jorge Selarón",
+    "license": "CC BY-SA 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+    "caption": "The Escadaria Selarón is a world-famous set of ceramic tile-covered stairs by Jorge Selarón, located in the Lapa and Santa Teresa neighborhoods of Rio de Janeiro.",
+    "context": false
+  },
+  "colombo": {
+    "path": "/experience-photos/colombo.webp",
+    "source": "https://commons.wikimedia.org/wiki/File:Interior_da_Confeitaria_Colombo_-_RJ_(7006569627).jpg",
+    "title": "Interior da Confeitaria Colombo - RJ (7006569627).jpg",
+    "author": "Marinelson Almeida - Traveling through Brazil from Niteroi, Brasil",
+    "license": "CC BY 2.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by/2.0",
+    "caption": "Interior da Confeitaria Colombo - RJ",
+    "context": false
+  },
+  "library": {
+    "path": "/experience-photos/library.webp",
+    "source": "https://commons.wikimedia.org/wiki/File:RealGabinetePortuguesLeitura1.jpg",
+    "title": "RealGabinetePortuguesLeitura1.jpg",
+    "author": "uwephilly [2], edited by Fulviusbsas",
+    "license": "CC BY-SA 2.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/2.0",
+    "caption": "Interior of the Real Gabinete Português de Leitura in Rio de Janeiro, Brazil",
+    "context": false
+  },
+  "lapa": {
+    "path": "/experience-photos/lapa.webp",
+    "source": "https://commons.wikimedia.org/wiki/File:Lapa_-_RJ_-_panoramio.jpg",
+    "title": "Lapa - RJ - panoramio.jpg",
+    "author": "Paulo JC Nogueira",
+    "license": "CC BY-SA 3.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/3.0",
+    "caption": "Lapa at night, not a specific event",
+    "context": true
+  },
+  "tijuca": {
+    "path": "/experience-photos/tijuca.webp",
+    "source": "https://commons.wikimedia.org/wiki/File:Cachoeira_-_Floresta_da_Tijuca,_Rio_de_Janeiro,_Brazil.jpg",
+    "title": "Cachoeira - Floresta da Tijuca, Rio de Janeiro, Brazil.jpg",
+    "author": "slasher-fun",
+    "license": "CC BY-SA 2.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/2.0",
+    "caption": "Waterfall - Tijuca Forest, Rio de Janeiro, Brazil",
+    "context": false
+  },
+  "dois": {
+    "path": "/experience-photos/dois.webp",
+    "source": "https://commons.wikimedia.org/wiki/File:Morro_Dois_Irm%C3%A3os_rio.jpg",
+    "title": "Morro Dois Irmãos rio.jpg",
+    "author": "Arne Müseler",
+    "license": "CC BY-SA 3.0 de",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/3.0/de/deed.en",
+    "caption": "Morro Dois Irmãos, Rio de Janeiro, Brasil",
+    "context": false
+  },
+  "hang": {
+    "path": "/experience-photos/hang.webp",
+    "source": "https://commons.wikimedia.org/wiki/File:Hang_gliding_Brasil.jpg",
+    "title": "Hang gliding Brasil.jpg",
+    "author": "Jordan Fischer from Chicago",
+    "license": "CC BY 2.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by/2.0",
+    "caption": "Example hang glider launch in Brazil",
+    "context": true
+  },
+  "heli": {
+    "path": "/experience-photos/heli.webp",
+    "source": "https://commons.wikimedia.org/wiki/File:Aerial_view_of_Rio_de_Janeiro,_Brazil.jpg",
+    "title": "Aerial view of Rio de Janeiro, Brazil.jpg",
+    "author": "Wilfredo Rodríguez (Wilfredor)",
+    "license": "CC0",
+    "licenseUrl": "http://creativecommons.org/publicdomain/zero/1.0/deed.en",
+    "caption": "Aerial view of Rio, not a specific flight operator",
+    "context": true
+  },
+  "havaianas": {
+    "path": "/experience-photos/havaianas.webp",
+    "source": "https://commons.wikimedia.org/wiki/File:Havaianas.jpg",
+    "title": "Havaianas.jpg",
+    "author": "Muriel Gottrop",
+    "license": "Public domain",
+    "licenseUrl": "",
+    "caption": "Example Havaianas product",
+    "context": true
+  },
+  "swimwear": {
+    "path": "/experience-photos/swimwear.webp",
+    "source": "https://commons.wikimedia.org/wiki/File:Vendedor_de_canga_na_praia.jpg",
+    "title": "Vendedor de canga na praia.jpg",
+    "author": "Sashopotiguar",
+    "license": "CC BY-SA 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+    "caption": "Local beachwear vendor, not a specific boutique",
+    "context": true
+  },
+  "hippie": {
+    "path": "/experience-photos/hippie.webp",
+    "source": "https://commons.wikimedia.org/wiki/File:HippieFeira.jpg",
+    "title": "HippieFeira.jpg",
+    "author": "Brooks patty",
+    "license": "CC BY-SA 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+    "caption": "Feira Hippie in Ipanema",
+    "context": false
+  },
+  "hair": {
+    "path": "/experience-photos/hair.webp",
+    "source": "https://commons.wikimedia.org/wiki/File:Haircoloring.jpg",
+    "title": "Haircoloring.jpg",
+    "author": "Dean Wissing",
+    "license": "CC BY-SA 2.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/2.0",
+    "caption": "Example hair colouring service",
+    "context": true
+  },
+  "garota": {
+    "path": "/experience-photos/garota.webp",
+    "source": "https://commons.wikimedia.org/wiki/File:Garota_de_Ipanema_-_Rio_de_Janeiro_-_20230911063342.jpg",
+    "title": "Garota de Ipanema - Rio de Janeiro - 20230911063342.jpg",
+    "author": "Donatas Dabravolskas",
+    "license": "CC BY-SA 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+    "caption": "Ipanema cultural landmark, not the restaurant",
+    "context": true
+  },
+  "bb": {
+    "path": "/experience-photos/bb.webp",
+    "source": "https://commons.wikimedia.org/wiki/File:Lanches.jpg",
+    "title": "Lanches.jpg",
+    "author": "Vitorperrut555",
+    "license": "CC0",
+    "licenseUrl": "http://creativecommons.org/publicdomain/zero/1.0/deed.en",
+    "caption": "Example snack food, not the restaurant",
+    "context": true
+  },
+  "belmonte": {
+    "path": "/experience-photos/belmonte.webp",
+    "source": "https://commons.wikimedia.org/wiki/File:Leblon_and_Ipanema.jpg",
+    "title": "Leblon and Ipanema.jpg",
+    "author": "Jeff Belmonte from Cuiabá, Brazil",
+    "license": "CC BY 2.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by/2.0",
+    "caption": "Nearby Ipanema and Leblon coast, not the restaurant",
+    "context": true
+  },
+  "abraao": {
+    "path": "/experience-photos/abraao.webp",
+    "source": "https://commons.wikimedia.org/wiki/File:Vila_do_Abra%C3%A3o,_Ilha_Grande.jpg",
+    "title": "Vila do Abraão, Ilha Grande.jpg",
+    "author": "Dave Lonsdale",
+    "license": "CC BY 2.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by/2.0",
+    "caption": "Leaving Vila do Abraão",
+    "context": false
+  },
+  "lopes": {
+    "path": "/experience-photos/lopes.webp",
+    "source": "https://commons.wikimedia.org/wiki/File:Lopesmendes.jpg",
+    "title": "Lopesmendes.jpg",
+    "author": "User:Krillman",
+    "license": "Public domain",
+    "licenseUrl": "",
+    "caption": "The Lopes Mendes beach on Ilha Grande, Brazil.",
+    "context": false
+  },
+  "boat": {
+    "path": "/experience-photos/boat.webp",
+    "source": "https://commons.wikimedia.org/wiki/File:Ilha_Grande_-_Caxada%C3%A7o.jpg",
+    "title": "Ilha Grande - Caxadaço.jpg",
+    "author": "VeronicaLimaVieira",
+    "license": "CC BY-SA 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+    "caption": "Ilha Grande coast viewed from a boat",
+    "context": true
+  },
+  "jemaa": {
+    "path": "/experience-photos/jemaa.webp",
+    "source": "https://commons.wikimedia.org/wiki/File:Djemaa_el_Fna.jpg",
+    "title": "Djemaa el Fna.jpg",
+    "author": "Boris Macek",
+    "license": "CC BY-SA 3.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/3.0",
+    "caption": "Djemaa el Fna (La Place) in Marrakech. October 2013",
+    "context": false
+  },
+  "bahia": {
+    "path": "/experience-photos/bahia.webp",
+    "source": "https://commons.wikimedia.org/wiki/File:Courtyard_of_Bahia_Palace,_Marrakech,_Morocco.jpg",
+    "title": "Courtyard of Bahia Palace, Marrakech, Morocco.jpg",
+    "author": "Rachidourkia",
+    "license": "CC BY-SA 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+    "caption": "Courtyard of Bahia Palace, Marrakech, Morocco",
+    "context": false
+  },
+  "souks": {
+    "path": "/experience-photos/souks.webp",
+    "source": "https://commons.wikimedia.org/wiki/File:Marrakech_109.JPG",
+    "title": "Marrakech 109.JPG",
+    "author": "gildemax",
+    "license": "CC BY-SA 2.5",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/2.5",
+    "caption": "An arabic herbarge shop in the souk of Marrakech, Marocco.",
+    "context": false
+  },
+  "majorelle": {
+    "path": "/experience-photos/majorelle.webp",
+    "source": "https://commons.wikimedia.org/wiki/File:The_Jardin_Majorelle_marrakech.jpg",
+    "title": "The Jardin Majorelle marrakech.jpg",
+    "author": "Haimed mohamed",
+    "license": "CC BY-SA 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+    "caption": "The Jardin Majorelle in Marrakech is one of the most visited sites in Morocco. It took French painter Jacques Majorelle (1886-1962) forty years of passion and dedication to create ",
+    "context": false
+  },
+  "tea": {
+    "path": "/experience-photos/tea.webp",
+    "source": "https://commons.wikimedia.org/wiki/File:Moroccan_Mint_Tea.jpg",
+    "title": "Moroccan Mint Tea.jpg",
+    "author": "Tola Akindipe",
+    "license": "CC BY-SA 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+    "caption": "Example Moroccan mint tea",
+    "context": true
+  },
+  "essaouira": {
+    "path": "/experience-photos/essaouira.webp",
+    "source": "https://commons.wikimedia.org/wiki/File:EssaouiraRamparts.JPG",
+    "title": "EssaouiraRamparts.JPG",
+    "author": "Per Honor et Gloria at en.wikipedia",
+    "license": "Public domain",
+    "licenseUrl": "",
+    "caption": "Essaouira image.\nPersonal photograph, 2002. Released in the Public Domain.",
+    "context": false
+  },
+  "atlas": {
+    "path": "/experience-photos/atlas.webp",
+    "source": "https://commons.wikimedia.org/wiki/File:High_Atlas_Mountains_Morocco.jpeg",
+    "title": "High Atlas Mountains Morocco.jpeg",
+    "author": "Dan Lundberg",
+    "license": "CC BY-SA 2.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/2.0",
+    "caption": "Regional mountain scenery",
+    "context": true
+  }
+}

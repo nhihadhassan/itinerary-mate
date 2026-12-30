@@ -1,6 +1,13 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { blank, cleanDate, dayAt, dateLabel, isDate } from "../src/domain.ts";
+import {
+  blank,
+  cleanDate,
+  dayAt,
+  dateLabel,
+  isDate,
+  parseDateLabel,
+} from "../src/domain.ts";
 import { parseImport } from "../src/transfer.ts";
 import { rebase } from "../src/merge.ts";
 
@@ -22,6 +29,15 @@ test("only real YYYY-MM-DD dates are accepted", () => {
   }
   assert.equal(cleanDate("2026-09-01T10:00:00Z"), "2026-09-01");
   assert.equal(cleanDate("2026-9-1"), "");
+});
+
+test("long date labels parse strictly without a timezone shift", () => {
+  assert.equal(dateLabel("2027-01-03"), "January 3, 2027");
+  assert.equal(parseDateLabel("January 3, 2027"), "2027-01-03");
+  assert.equal(parseDateLabel(" February 29, 2028 "), "2028-02-29");
+  assert.equal(parseDateLabel("February 29, 2027"), undefined);
+  assert.equal(parseDateLabel("January 32, 2027"), undefined);
+  assert.equal(parseDateLabel("2027-01-03"), undefined);
 });
 
 test("a stale tab does not erase another tab's work", () => {

@@ -1,4 +1,5 @@
-import { useEffect, useState } from "react";
+import { JourneyEstimateForm } from "./journey-estimate";
+import { Fragment, lazy, Suspense, useEffect, useState } from "react";
 import {
   Link,
   useNavigate,
@@ -22,6 +23,26 @@ import {
 import { useAtlas, Sheet, Back } from "./context";
 import { Art, Scene } from "./art";
 import { RouteMap } from "./map";
+import { AtlasCalendar } from "./calendar";
+import { IdeasBoard, DayIdeas } from "./ideas";
+import { PlanningChoice } from "./start-choice";
+import {
+  startTrip,
+  areaFor,
+  clearInvalidAnchors,
+  estimateFrom,
+  fitRoute,
+  previewStart,
+  intervalFit,
+  type StartChoice,
+} from "./planning";
+import { entryPhoto, PlacePhoto, PhotoCredit } from "./experience-photos";
+const GeographicMap = lazy(() =>
+  import("./geographic-map").then((module) => ({
+    default: module.GeographicMap,
+  })),
+);
+import { guideFor, experienceFor } from "./guides";
 import { db, saveTicket, ticketFile } from "./store";
 import {
   routes,
@@ -211,8 +232,28 @@ export function Trips() {
 export function NewTrip() {
   const { data, update } = useAtlas(),
     nav = useNavigate();
+  const [destination, setDestination] = useState("");
+  const [date, setDate] = useState("");
+  const guide = guideFor(destination);
+  const [choice, choose] = useState<StartChoice>("flexible");
+  const [length, setLength] = useState(7);
+  const [stays, setStays] = useState<
+    { name: string; nights: number; origin?: string }[]
+  >([]);
+  const city =
+    guide?.experiences.find(
+      (e) => e.city.toLowerCase() === destination.trim().toLowerCase(),
+    )?.city ||
+    guide?.city ||
+    destination;
+  const slots = stays.length
+    ? stays
+    : [{ name: city, nights: length - 1, origin: "" }];
+  const actualDays = 1 + slots.reduce((sum, s) => sum + s.nights, 0);
+  const changeStay = (index: number, patch: Partial<(typeof slots)[number]>) =>
+    setStays(slots.map((s, i) => (i === index ? { ...s, ...patch } : s)));
   return (
-    <main className="form">
+    <main className="form new-trip">
       <Back to="/trips" label="My trips" />
       <h1>New trip</h1>
       <form
@@ -221,12 +262,20 @@ export function NewTrip() {
           const f = new FormData(e.currentTarget);
           const t = blank(
             String(f.get("title")).trim(),
-            Number(f.get("days")),
+            actualDays,
             String(f.get("date")),
             String(f.get("zone")),
           );
-          update({ trips: [t, ...data.trips] });
-          nav("/trips/" + t.id);
+          if (guide) t.country = guide.country;
+          t.stops = slots.map((s) => ({
+            ...s,
+            name: s.name.trim() || t.title,
+            origin: s.origin?.trim() || undefined,
+          }));
+          update({ trips: [startTrip(t, choice), ...data.trips] });
+          nav(
+            "/trips/" + t.id + (choice === "flexible" ? "/places" : "?day=1"),
+          );
         }}
       >
         <label>
@@ -237,37 +286,147 @@ export function NewTrip() {
             title="Enter a name"
             maxLength={90}
             name="title"
+            value={destination}
+            onChange={(e) => {
+              setDestination(e.target.value);
+              setStays([]);
+            }}
             placeholder="A city, country or trip name"
           />
         </label>
+        {guide && (
+          <div className="destination-hint">
+            <Art country={guide.country} />
+            <div>
+              <strong>{guide.country} guide</strong>
+              <p>{guide.experiences.length} ideas ready to explore.</p>
+            </div>
+          </div>
+        )}
         <label>
           Days
           <input
             type="number"
             name="days"
-            defaultValue={7}
+            value={actualDays}
+            onChange={(e) => {
+              const n = Number(e.target.value);
+              if (!stays.length) {
+                setLength(n);
+                return;
+              }
+              const previous = slots
+                .slice(0, -1)
+                .reduce((sum, s) => sum + s.nights, 0);
+              if (n > previous)
+                changeStay(slots.length - 1, { nights: n - previous - 1 });
+            }}
             min={1}
             max={366}
             required
           />
         </label>
-        <label>
-          Start date · optional
-          <input name="date" type="date" max="9999-12-31" />
-        </label>
-        <Zone />
-        <button className="primary">
+        <AtlasCalendar
+          name="date"
+          label="Start date"
+          value={date}
+          onChange={setDate}
+        />
+        <Zone
+          key={guide?.zone || "Toronto"}
+          zone={guide?.zone || "America/Toronto"}
+        />
+        {guide && (
+          <small className="muted">
+            Local trip time · Toronto is your default for other new trips.
+          </small>
+        )}
+        <h2>Where you'll be</h2>
+        <div className="stay-timeline">
+          {slots.map((stay, i) => (
+            <div className="stay-editor" key={i}>
+              <p className="muted stay-date">
+                {stay.nights + Number(i === slots.length - 1)} days
+                {date &&
+                  " · " +
+                    dateLabel(
+                      dayAt(
+                        date,
+                        slots.slice(0, i).reduce((sum, s) => sum + s.nights, 0),
+                      ),
+                    )}
+              </p>
+              <label>
+                Stay {i + 1}
+                <input
+                  required
+                  value={stay.name}
+                  onChange={(e) => changeStay(i, { name: e.target.value })}
+                />
+              </label>
+              <label>
+                Nights
+                <input
+                  type="number"
+                  min={i === slots.length - 1 ? 0 : 1}
+                  max={365}
+                  required
+                  value={stay.nights}
+                  onChange={(e) =>
+                    changeStay(i, { nights: Number(e.target.value) })
+                  }
+                />
+              </label>
+              <label>
+                Starting area
+                <input
+                  value={stay.origin || ""}
+                  placeholder="Neighbourhood (optional)"
+                  onChange={(e) => changeStay(i, { origin: e.target.value })}
+                />
+              </label>
+              {slots.length > 1 && (
+                <button
+                  type="button"
+                  className="blue"
+                  onClick={() => setStays(slots.filter((_, j) => j !== i))}
+                >
+                  Remove stay
+                </button>
+              )}
+            </div>
+          ))}
+        </div>
+        <button
+          className="outline"
+          type="button"
+          onClick={() =>
+            setStays([
+              ...slots,
+              {
+                name: guide?.country === "Brazil" ? "Ilha Grande" : "",
+                nights: 0,
+              },
+            ])
+          }
+        >
+          <Plus /> Add stay
+        </button>
+        <PlanningChoice value={choice} change={choose} />
+        <button
+          className="primary"
+          disabled={
+            actualDays > 366 ||
+            slots.some((s, i) => s.nights < Number(i < slots.length - 1))
+          }
+        >
           Create trip <ArrowRight />
         </button>
       </form>
     </main>
   );
 }
-function Zone({
-  zone = Intl.DateTimeFormat().resolvedOptions().timeZone,
-}: {
-  zone?: string;
-}) {
+function Zone({ zone = "America/Toronto" }: { zone?: string }) {
   return (
     <label>
       Time zone
@@ -310,7 +469,7 @@ export function Plan() {
         )}
       </main>
     );
-  return <Planner trip={t} sample={id === "sample"} view={view} />;
+  return <Planner key={t.id} trip={t} sample={id === "sample"} view={view} />;
 }
 function Planner({
   trip,
@@ -335,6 +494,7 @@ function Planner({
     ),
     [edit, change] = useState<Entry>(),
     [config, show] = useState(false),
+    [settingsDate, setSettingsDate] = useState(trip.date),
     [undo, remember] = useState<{
       before: Trip;
       after: Trip;
@@ -342,10 +502,16 @@ function Planner({
     }>(),
     [ticket, file] = useState<{ key: string; blob: Blob }>(),
     [selected, select] = useState(0);
+  useEffect(() => {
+    const value = Number(params.get("day"));
+    if (value >= 1 && value <= days(t)) set(value);
+  }, [params, days(t)]);
   // Undo can shorten the trip below the day that was open.
-  const d = Math.min(picked, days(t));
+  const inTrip = sample || (current(t) >= 1 && current(t) <= days(t));
+  const d = view === "today" && inTrip ? today : Math.min(picked, days(t));
   const base = "/trips/" + (sample ? "sample" : t.id),
     places = view === "places",
+    guidedPlaces = places && !sample,
     map = view === "map",
     active = view === "today",
     list = ordered(t, d),
@@ -381,6 +547,7 @@ function Planner({
     lift(undefined);
     hover(undefined);
     if (!item || !to) return;
+    if (fixed(item)) return toast("Edit the booking explicitly to move it");
     const [kind, value] = to.split(":");
     const other = t.items.find((i) => i.id === value);
     if (kind === "day") {
@@ -405,7 +572,8 @@ function Planner({
   }
   function reorder(id: string, step: -1 | 1) {
     const item = t.items.find((i) => i.id === id);
-    if (item?.time) return toast("Timed stops stay in time order");
+    if (item && fixed(item))
+      return toast("Edit the booking explicitly to move it");
     const items = nudge(t, id, step);
     if (items === t.items) return;
     save({ ...t, items }, "Moved " + item?.title);
@@ -422,11 +590,21 @@ function Planner({
   }
   useEffect(() => {
     if (params.has("add")) {
-      add();
-      query({}, { replace: true });
+      const kind = params.get("add");
+      const wantDay = Number(params.get("day")) || d;
+      change({
+        id: uid(),
+        day: kind === "idea" ? 0 : wantDay,
+        title: "",
+        address: "",
+        time: "",
+        locked: kind === "booking" || undefined,
+      });
+      query({ day: String(wantDay) }, { replace: true });
     }
   }, [params]);
   function save(v: Trip, label = "Trip updated") {
+    v = clearInvalidAnchors(v);
     remember({ before: t, after: v, label });
     if (sample) demoSet(v);
     else
@@ -480,17 +658,31 @@ function Planner({
   }
   return (
     <>
-      <div className="banner compact">
+      <div
+        className={"banner compact" + (places && !sample ? " places-hero" : "")}
+      >
         <Scene country={t.country} />
-        <button className="back" onClick={() => show(true)}>
+        <button
+          className="back"
+          onClick={() => {
+            setSettingsDate(t.date);
+            show(true);
+          }}
+        >
           <span>{t.title}</span> <MoreHorizontal />
         </button>
         <h1 className={!places && title.length > 24 ? "long" : ""}>
           {places ? "Places" : title}
         </h1>
         <strong>
-          {t.date && dateLabel(dayAt(t.date, d - 1)) + " · "}Day {d} of{" "}
-          {days(t)}
+          {places && !sample ? (
+            (t.date ? dateLabel(t.date) + " · " : "") + days(t) + " days"
+          ) : (
+            <>
+              {t.date && dateLabel(dayAt(t.date, d - 1)) + " · "}Day {d} of{" "}
+              {days(t)}
+            </>
+          )}
           {sample && " · Demo"}
         </strong>
       </div>
@@ -504,6 +696,13 @@ function Planner({
                     <TrainFront /> Up next · {clock(next.time) || "Flexible"}
                   </strong>
                   <h1>{next.title}</h1>
+                  {entryPhoto(next) && (
+                    <PlacePhoto
+                      photo={entryPhoto(next)}
+                      title={next.title}
+                      className="today-experience-photo"
+                    />
+                  )}
                   <p>
                     {sample && next.title === "Inca Rail"
                       ? "Ollantaytambo → Aguas Calientes"
@@ -623,18 +822,75 @@ function Planner({
                 </h2>
               )}
               <hr />
+              {!sample &&
+                (!t.date || current(t) < 1 || current(t) > days(t)) && (
+                  <p className="muted">
+                    Day {d} preview · outside travel dates
+                  </p>
+                )}
+              {!sample && (
+                <DayTiming trip={t} day={d} save={save} base={base} showGaps />
+              )}
               <h2>Later today</h2>
               {later.map((i) => (
                 <button className="stop" key={i.id} onClick={() => change(i)}>
                   <b>{clock(i.time)}</b> {i.title}
                 </button>
               ))}
+              {!sample && (
+                <Link className="blue" to={base + "/places?day=" + d}>
+                  Explore more ideas <ArrowRight />
+                </Link>
+              )}
               <Link className="blue" to={base + "?day=" + d}>
                 Full day <ArrowRight />
               </Link>
             </>
           ) : (
             <>
+              {places && !sample && (
+                <IdeasBoard
+                  trip={t}
+                  day={d}
+                  save={save}
+                  goToPlan={() => nav(base + "?day=" + d)}
+                  edit={change}
+                />
+              )}
+              {!places && !sample && (
+                <details className="trip-summary">
+                  <summary>
+                    Trip overview ·{" "}
+                    {
+                      dayList(t).filter(
+                        (_, i) => !t.items.some((e) => e.day === i + 1),
+                      ).length
+                    }{" "}
+                    open days
+                  </summary>
+                  <p>
+                    {range(t)} · {days(t)} days
+                  </p>
+                  <div className="stay-route">
+                    {t.stops.map((s, i) => (
+                      <span key={i}>
+                        <b>{s.name}</b> ·{" "}
+                        {s.nights + Number(i === t.stops.length - 1)} days
+                      </span>
+                    ))}
+                  </div>
+                  <p>
+                    {t.items.filter((i) => i.day && fixed(i)).length}{" "}
+                    commitments ·{" "}
+                    {
+                      dayList(t).filter(
+                        (_, i) => !t.items.some((e) => e.day === i + 1),
+                      ).length
+                    }{" "}
+                    open days
+                  </p>
+                </details>
+              )}
               {!places && (
                 <div className="tabs days">
                   {dayList(t).map((name, i) => (
@@ -662,79 +918,140 @@ function Planner({
                 </div>
               )}
               {!places && (
-                <Link className="blue" to={base + "/today"}>
+                <Link className="blue" to={base + "/today?day=" + d}>
                   Travel day <ArrowRight />
                 </Link>
               )}
-              <h2>{places ? "All places" : title}</h2>
+              {!guidedPlaces && <h2>{places ? "All places" : title}</h2>}
               {!places && <small>{[t.pace, ...t.interests].join(" · ")}</small>}
-              {(places
-                ? [...ordered(t, 0), ...t.items.filter((i) => i.day)]
-                : list
-              ).map((i) => (
-                <div
-                  key={i.id}
-                  data-drop={places ? undefined : "item:" + i.id}
-                  className={
-                    "entry" +
-                    (drag === i.id ? " dragging" : "") +
-                    (over === "item:" + i.id ? " over" : "")
-                  }
-                >
-                  {!places && (
-                    <button
-                      className="grip"
-                      aria-label={"Move " + i.title}
-                      title="Drag, or use the up and down arrow keys"
-                      onPointerDown={(e) => {
-                        e.currentTarget.setPointerCapture(e.pointerId);
-                        lift(i.id);
-                      }}
-                      onPointerMove={(e) =>
-                        drag && hover(target(e.clientX, e.clientY))
+              {!places && !sample && (
+                <DayTiming trip={t} day={d} save={save} base={base} />
+              )}
+              {!guidedPlaces &&
+                (places
+                  ? [...ordered(t, 0), ...t.items.filter((i) => i.day)]
+                  : list
+                ).map((i) => (
+                  <Fragment key={i.id}>
+                    {!sample && !places && i.time && !i.done && (
+                      <GapPreview trip={t} day={d} anchor={i} base={base} />
+                    )}
+                    <div
+                      data-drop={places ? undefined : "item:" + i.id}
+                      className={
+                        "entry" +
+                        (drag === i.id ? " dragging" : "") +
+                        (over === "item:" + i.id ? " over" : "")
                       }
-                      onPointerUp={(e) => drop(target(e.clientX, e.clientY))}
-                      onPointerCancel={() => drop()}
-                      onKeyDown={(e) => {
-                        if (e.key !== "ArrowUp" && e.key !== "ArrowDown")
-                          return;
-                        e.preventDefault();
-                        reorder(i.id, e.key === "ArrowUp" ? -1 : 1);
-                      }}
                     >
-                      <GripVertical />
-                    </button>
-                  )}
-                  <button
-                    aria-label={(i.done ? "Restore " : "Complete ") + i.title}
-                    onClick={() => item({ ...i, done: !i.done })}
-                    className={i.done ? "tick checked" : "tick"}
-                  >
-                    <Check />
-                  </button>
-                  <button className="what" onClick={() => change(i)}>
-                    <b>{i.title}</b>
-                    <small>
-                      {places && i.day ? "Day " + i.day + " · " : ""}
-                      {i.locked && "Booked · "}
-                      {clock(i.time)} {i.address}
-                    </small>
-                  </button>
-                  <a
-                    aria-label={"Directions to " + i.title}
-                    href={link(i)}
-                    onClick={(e) => check(e, i)}
-                    target="_blank"
-                    rel="noreferrer"
-                  >
-                    <ArrowRight />
-                  </a>
-                </div>
-              ))}
-              <button className="blue" onClick={add}>
-                <Plus />
-                Add {places ? "place" : "stop"}
-              </button>
+                      {!places && (
+                        <button
+                          className="grip"
+                          aria-label={"Move " + i.title}
+                          title="Drag, or use the up and down arrow keys"
+                          onPointerDown={(e) => {
+                            e.currentTarget.setPointerCapture(e.pointerId);
+                            lift(i.id);
+                          }}
+                          onPointerMove={(e) =>
+                            drag && hover(target(e.clientX, e.clientY))
+                          }
+                          onPointerUp={(e) =>
+                            drop(target(e.clientX, e.clientY))
+                          }
+                          onPointerCancel={() => drop()}
+                          onKeyDown={(e) => {
+                            if (e.key !== "ArrowUp" && e.key !== "ArrowDown")
+                              return;
+                            e.preventDefault();
+                            reorder(i.id, e.key === "ArrowUp" ? -1 : 1);
+                          }}
+                        >
+                          <GripVertical />
+                        </button>
+                      )}
+                      <button
+                        aria-label={
+                          (i.done ? "Restore " : "Complete ") + i.title
+                        }
+                        onClick={() => item({ ...i, done: !i.done })}
+                        className={i.done ? "tick checked" : "tick"}
+                      >
+                        <Check />
+                      </button>
+                      <button
+                        className={
+                          "what" + (entryPhoto(i) ? " with-photo" : "")
+                        }
+                        onClick={() => change(i)}
+                      >
+                        {entryPhoto(i) && (
+                          <PlacePhoto
+                            photo={entryPhoto(i)}
+                            title={i.title}
+                            thumbnail
+                          />
+                        )}
+                        <span className="entry-text">
+                          <b>{i.title}</b>
+                          <small>
+                            {places && i.day ? "Day " + i.day + " · " : ""}
+                            {i.locked && "Booked · "}
+                            {clock(i.time)} {i.address}
+                            {i.durationMinutes !== undefined &&
+                              " · " + i.durationMinutes + " min"}
+                            {i.anchorId &&
+                              (() => {
+                                const result = intervalFit(t, d, i.anchorId);
+                                const leg = result?.legs.find(
+                                  (l) => l.entryId === i.id,
+                                );
+                                return leg?.arrival !== undefined &&
+                                  leg.arrival < 1440
+                                  ? " · Around " +
+                                      clock(
+                                        String(
+                                          Math.floor(leg.arrival / 60),
+                                        ).padStart(2, "0") +
+                                          ":" +
+                                          String(leg.arrival % 60).padStart(
+                                            2,
+                                            "0",
+                                          ),
+                                      )
+                                  : "";
+                              })()}
+                            {i.anchorId &&
+                              " · Before " +
+                                (t.items.find((a) => a.id === i.anchorId)
+                                  ?.title || "commitment")}
+                          </small>
+                        </span>
+                      </button>
+                      <a
+                        aria-label={"Directions to " + i.title}
+                        href={link(i)}
+                        onClick={(e) => check(e, i)}
+                        target="_blank"
+                        rel="noreferrer"
+                      >
+                        <ArrowRight />
+                      </a>
+                    </div>
+                  </Fragment>
+                ))}
+              {!guidedPlaces && (
+                <button className="blue" onClick={add}>
+                  <Plus />
+                  Add {places ? "place" : "stop"}
+                </button>
+              )}
+              {!places && !sample && (
+                <Link className="outline ideas-link" to={base + "/places"}>
+                  <Plus /> Choose from Places{" "}
+                  <span>{t.items.filter((i) => !i.day).length}</span>
+                </Link>
+              )}
             </>
           )}
           {undo && same(undo.after, t) && (
@@ -752,26 +1069,66 @@ function Planner({
             </div>
           )}
         </section>
-        <RouteMap
-          r={t}
-          selected={selected}
-          select={(i) => {
-            select(i);
-            if (!sample)
-              set(1 + t.stops.slice(0, i).reduce((n, s) => n + s.nights, 0));
-          }}
-          walk={sample && active && next?.title === "Inca Rail"}
-        />
+        {map && !sample ? (
+          <Suspense
+            fallback={
+              <section className="geographic-map" aria-busy="true">
+                Loading map…
+              </section>
+            }
+          >
+            <GeographicMap trip={t} day={d} select={change} />
+          </Suspense>
+        ) : !sample &&
+          !places &&
+          t.items.some(
+            (i) =>
+              !i.day &&
+              !fixed(i) &&
+              (!experienceFor(i) || experienceFor(i)?.city === title),
+          ) ? (
+          <DayIdeas trip={t} day={d} open={change} />
+        ) : (
+          <RouteMap
+            r={t}
+            selected={selected}
+            select={(i) => {
+              select(i);
+              if (!sample)
+                set(1 + t.stops.slice(0, i).reduce((n, s) => n + s.nights, 0));
+            }}
+            walk={sample && active && next?.title === "Inca Rail"}
+          />
+        )}
       </div>
       {edit && (
         <Sheet
           title={edit.title ? "Edit stop" : "Add stop"}
           close={() => change(undefined)}
         >
+          {entryPhoto(edit) && (
+            <>
+              <PlacePhoto
+                photo={entryPhoto(edit)}
+                title={edit.title}
+                className="edit-place-photo"
+              />
+              <PhotoCredit photo={entryPhoto(edit)!} />
+            </>
+          )}
           <form
             onSubmit={(e) => {
               e.preventDefault();
               let f = new FormData(e.currentTarget);
+              if (
+                fixed(edit) &&
+                (Number(f.get("day")) !== edit.day ||
+                  String(f.get("time")) !== edit.time) &&
+                !confirm(
+                  "Change the date or time of this existing commitment? Verify any booking before saving.",
+                )
+              )
+                return;
               item({
                 ...edit,
                 title: String(f.get("title")).trim(),
@@ -779,7 +1136,31 @@ function Planner({
                 day: Number(f.get("day")),
                 time: String(f.get("time")),
                 note: String(f.get("note")),
+                ...(edit.idea || !Number(f.get("day")) || f.has("bookmark")
+                  ? {
+                      idea: {
+                        ...edit.idea,
+                        category: String(
+                          f.get("category") || edit.idea?.category || "Other",
+                        ),
+                        priority: (f.get("priority") ||
+                          edit.idea?.priority ||
+                          "Interested") as "Interested" | "Must do" | "Maybe",
+                        source: String(f.get("source") || "") || undefined,
+                        bookmarked: !Number(f.get("day")) || f.has("bookmark"),
+                      },
+                    }
+                  : {}),
                 locked: f.has("locked") || undefined,
+                durationMinutes: f.get("duration")
+                  ? Number(f.get("duration"))
+                  : undefined,
+                anchorId:
+                  f.get("time") ||
+                  f.has("locked") ||
+                  Number(f.get("day")) !== edit.day
+                    ? undefined
+                    : String(f.get("anchor") || "") || undefined,
               });
             }}
           >
@@ -792,7 +1173,7 @@ function Planner({
                 pattern=".*\S.*"
                 title="Enter a title"
                 required
-                maxLength={160}
+                maxLength={180}
               />
             </label>
             <label>
@@ -813,6 +1194,66 @@ function Planner({
             <label>
               Time · {t.zone}
               <input type="time" name="time" defaultValue={edit.time} />
+            </label>
+            <label>
+              Visit or booking duration (minutes)
+              <input
+                type="number"
+                name="duration"
+                min={1}
+                max={1440}
+                defaultValue={edit.durationMinutes}
+              />
+            </label>
+            {edit.day > 0 && !fixed(edit) && (
+              <label>
+                Place before commitment
+                <select name="anchor" defaultValue={edit.anchorId || ""}>
+                  <option value="">No fixed anchor</option>
+                  {ordered(t, edit.day)
+                    .filter((i) => i.time && i.id !== edit.id)
+                    .map((i) => (
+                      <option key={i.id} value={i.id}>
+                        {clock(i.time)} · {i.title}
+                      </option>
+                    ))}
+                </select>
+              </label>
+            )}
+            <label className="check">
+              <input
+                type="checkbox"
+                name="bookmark"
+                defaultChecked={!edit.day || edit.idea?.bookmarked}
+              />{" "}
+              Save in Places
+            </label>
+            <label>
+              Category
+              <input
+                name="category"
+                defaultValue={edit.idea?.category || "Other"}
+              />
+            </label>
+            <label>
+              Priority
+              <select
+                name="priority"
+                defaultValue={edit.idea?.priority || "Interested"}
+              >
+                <option>Must do</option>
+                <option>Interested</option>
+                <option>Maybe</option>
+              </select>
+            </label>
+            <label>
+              Source link
+              <input
+                type="url"
+                name="source"
+                pattern="https://.*"
+                defaultValue={edit.idea?.source}
+              />
             </label>
             <label>
               Notes
@@ -847,6 +1288,29 @@ function Planner({
                 </div>
               )}
             <button className="primary">Save stop</button>
+            {edit.day > 0 &&
+              !fixed(edit) &&
+              t.items.some((i) => i.id === edit.id) && (
+                <button
+                  type="button"
+                  className="outline"
+                  onClick={() =>
+                    item({
+                      ...edit,
+                      day: 0,
+                      anchorId: undefined,
+                      idea: {
+                        category: "Other",
+                        priority: "Interested",
+                        ...edit.idea,
+                        bookmarked: true,
+                      },
+                    })
+                  }
+                >
+                  Return to Saved places
+                </button>
+              )}
             <button type="button" onClick={() => item(edit, true)}>
               Remove
             </button>
@@ -876,6 +1340,11 @@ function Planner({
                 title: String(f.get("title")).trim(),
                 date: String(f.get("date")),
                 zone: String(f.get("zone")),
+                stops: t.stops.map((stay, i) => ({
+                  ...stay,
+                  origin:
+                    String(f.get("origin-" + i) || "").trim() || undefined,
+                })),
               });
               show(false);
             }}
@@ -891,16 +1360,18 @@ function Planner({
                 defaultValue={t.title}
               />
             </label>
-            <label>
-              Start date
-              <input
-                type="date"
-                name="date"
-                max="9999-12-31"
-                defaultValue={t.date}
-              />
-            </label>
+            <AtlasCalendar
+              name="date"
+              value={settingsDate}
+              onChange={setSettingsDate}
+            />
             <Zone zone={t.zone} />
+            {t.stops.map((stay, i) => (
+              <label key={i}>
+                {stay.name} starting area
+                <input name={"origin-" + i} defaultValue={stay.origin} />
+              </label>
+            ))}
             <button className="primary">Save changes</button>
             {!sample && (
               <button
@@ -933,6 +1404,14 @@ function Planner({
 function Replan({ trip, apply }: { trip: Trip; apply: (t: Trip) => void }) {
   const [length, size] = useState(days(trip));
   const next = length === days(trip) ? undefined : replan(trip, length);
+  const shifted = next
+    ? next.trip.items.filter(
+        (i) =>
+          i.day &&
+          fixed(i) &&
+          trip.items.find((a) => a.id === i.id)?.day !== i.day,
+      )
+    : [];
   return (
     <section className="replan">
       <h3>Change length</h3>
@@ -978,15 +1457,174 @@ function Replan({ trip, apply }: { trip: Trip; apply: (t: Trip) => void }) {
               Back on the plan: {next.restored.map((i) => i.title).join(", ")}
             </p>
           )}
+          {shifted.length > 0 && (
+            <p role="alert">
+              Existing commitments would shift:{" "}
+              {shifted.map((i) => i.title + " to Day " + i.day).join(", ")}.
+              Check dates before applying.
+            </p>
+          )}
           <button
             type="button"
             className="primary"
-            onClick={() => apply(next.trip)}
+            onClick={() => {
+              if (
+                !shifted.length ||
+                confirm("Apply the displayed changes to existing commitments?")
+              )
+                apply(next.trip);
+            }}
           >
             Apply new length
           </button>
         </>
       )}
     </section>
+  );
+}
+
+function DayTiming({
+  trip,
+  day,
+  save,
+  base,
+  showGaps = false,
+}: {
+  trip: Trip;
+  day: number;
+  save: (t: Trip, label: string) => void;
+  base: string;
+  showGaps?: boolean;
+}) {
+  const [open, setOpen] = useState(false);
+  const [estimateOpen, setEstimateOpen] = useState(false);
+  const origin = areaFor(trip, day);
+  const list = ordered(trip, day);
+  const anchors = list.filter((i) => i.time && !i.done);
+  return (
+    <div className="day-timing">
+      <div className="timing-origin">
+        <Footprints />
+        <span>
+          Travel from <b>{origin}</b>
+        </span>
+        <button className="blue" onClick={() => setOpen(!open)}>
+          Change
+        </button>
+      </div>
+      <button className="blue" onClick={() => setEstimateOpen(true)}>
+        Journey estimates
+      </button>
+      {estimateOpen && (
+        <Sheet title="Journey estimate" close={() => setEstimateOpen(false)}>
+          <JourneyEstimateForm
+            trip={trip}
+            from={origin}
+            save={save}
+            close={() => setEstimateOpen(false)}
+          />
+        </Sheet>
+      )}
+      {open && (
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            const f = new FormData(e.currentTarget);
+            const dayOrigins = { ...trip.dayOrigins },
+              dayStarts = { ...trip.dayStarts };
+            const area = String(f.get("origin")).trim(),
+              time = String(f.get("start"));
+            if (area) dayOrigins[day] = area;
+            else delete dayOrigins[day];
+            if (time) dayStarts[day] = time;
+            else delete dayStarts[day];
+            save({ ...trip, dayOrigins, dayStarts }, "Day origin updated");
+            setOpen(false);
+          }}
+        >
+          <label>
+            Starting area
+            <input name="origin" defaultValue={origin} />
+          </label>
+          <label>
+            Preview start
+            <input
+              name="start"
+              type="time"
+              defaultValue={trip.dayStarts?.[day]}
+            />
+          </label>
+          <button className="primary">Save day settings</button>
+        </form>
+      )}
+      {showGaps &&
+        anchors.map((anchor) => (
+          <GapPreview
+            trip={trip}
+            day={day}
+            anchor={anchor}
+            base={base}
+            key={anchor.id}
+          />
+        ))}
+    </div>
+  );
+}
+function GapPreview({
+  trip,
+  day,
+  anchor,
+  base,
+}: {
+  trip: Trip;
+  day: number;
+  anchor: Entry;
+  base: string;
+}) {
+  const fit = intervalFit(trip, day, anchor.id);
+  return (
+    <div className="gap-preview">
+      <small>
+        Before {clock(anchor.time)} · {anchor.title}
+      </small>
+      <b>
+        {fit?.remaining !== undefined
+          ? fit.remaining < 0
+            ? Math.abs(fit.remaining) + " min over"
+            : fit.remaining + " min open"
+          : fit?.status === "conflict"
+            ? "Known duration exceeds interval"
+            : "Timing needs review"}
+      </b>
+      <small>
+        {fit?.remaining !== undefined
+          ? "Visit time and onward journeys included. Check opening hours."
+          : "Set a start time, visit durations and journey estimates to check this interval."}
+      </small>
+      {fit?.legs.length ? (
+        <details>
+          <summary>Journey and visit breakdown</summary>
+          {fit.legs.map((leg, i) => (
+            <small key={i}>
+              {leg.from} → {leg.to} ·{" "}
+              {leg.estimate
+                ? leg.estimate.minutes +
+                  " min " +
+                  leg.estimate.mode +
+                  " (" +
+                  leg.estimate.source +
+                  ")"
+                : "journey unknown"}
+            </small>
+          ))}
+        </details>
+      ) : null}
+      <Link
+        className="blue"
+        to={base + "/places?day=" + day + "&anchor=" + anchor.id}
+      >
+        Choose from Places <ArrowRight />
+      </Link>
+    </div>
   );
 }

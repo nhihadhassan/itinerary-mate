@@ -1,3 +1,6 @@
+import { DestinationIcon } from "./destination-icon";
+import { PlanningChoice } from "./start-choice";
+import { startTrip, type StartChoice } from "./planning";
 import { useState, useRef, useEffect } from "react";
 import {
   Link,
@@ -43,6 +46,7 @@ import {
   normalize,
 } from "./domain";
 import { RouteMap } from "./map";
+import { AtlasCalendar } from "./calendar";
 function Save({ r, full = false }: { r: Route; full?: boolean }) {
   const { data, update, toast } = useAtlas(),
     on = data.saved.includes(r.id);
@@ -355,11 +359,11 @@ export function Discover({ saved = false }: { saved?: boolean }) {
             />
             <section>
               <h2>By destination</h2>
-              <div className="chips">
+              <div className="chips destination-chips">
                 {countries.map((c) => (
                   <Link className="outline" to={dest(c)} key={c}>
                     {c}
-                    <ArrowUpRight />
+                    <DestinationIcon country={c} />
                   </Link>
                 ))}
               </div>
@@ -546,7 +550,9 @@ export function Customize() {
     [date, when] = useState(""),
     [likes, choose] = useState<string[]>([]),
     [locks, lock] = useState<number[]>([]),
-    [review, show] = useState(false);
+    [review, show] = useState(false),
+    [choice, chooseStart] = useState<StartChoice>("planned"),
+    [origins, setOrigins] = useState<Record<number, string>>({});
   if (!r)
     return (
       <main>
@@ -557,15 +563,19 @@ export function Customize() {
   const stops = adjust(
     {
       ...r,
-      stops: r.stops.map((s, i) => ({ ...s, locked: locks.includes(i) })),
+      stops: r.stops.map((s, i) => ({
+        ...s,
+        origin: origins[i]?.trim() || undefined,
+        locked: locks.includes(i),
+      })),
     },
     length,
   );
-  const t = stops && createTrip(r, stops, date, pace, likes);
+  const t = stops && startTrip(createTrip(r, stops, date, pace, likes), choice);
   function save() {
     if (!t) return;
     update({ trips: [t, ...data.trips] });
-    nav("/trips/" + t.id);
+    nav("/trips/" + t.id + (choice === "flexible" ? "/places" : "?day=1"));
   }
   const changes = stops?.map((s, i) => (
     <button
@@ -596,18 +606,7 @@ export function Customize() {
         <Back to={"/routes/" + r.id} label={r.title} />
         <h1>Make it yours</h1>
         <h2>When?</h2>
-        <label className="outline date">
-          <Calendar />
-          {date ? dateLabel(date) : "Dates flexible"}
-          <input
-            type="date"
-            aria-label="Start date"
-            value={date}
-            onChange={(e) => when(e.target.value)}
-          />
-          <ChevronDown />
-        </label>
-        {date && <button onClick={() => when("")}>Clear</button>}
+        <AtlasCalendar value={date} onChange={when} />
         <h2>How long?</h2>
         <div className="step">
           <button
@@ -639,6 +638,18 @@ export function Customize() {
             </button>
           ))}
         </div>
+        <h2>Starting areas</h2>
+        {r.stops.map((s, i) => (
+          <label key={i}>
+            {s.name}
+            <input
+              placeholder="Neighbourhood (optional)"
+              value={origins[i] || ""}
+              onChange={(e) => setOrigins({ ...origins, [i]: e.target.value })}
+            />
+          </label>
+        ))}
+        <PlanningChoice value={choice} change={chooseStart} />
         <h2>Interests</h2>
         <div className="chips">
           {interests.map((v, i) => {
@@ -689,7 +700,10 @@ export function Customize() {
             {length} days · {pace} · {date ? dateLabel(date) : "Flexible dates"}
           </p>
           {changes}
-          <p>Unscheduled ideas</p>
+          <p>
+            {t.items.filter((i) => i.day).length} scheduled ·{" "}
+            {t.items.filter((i) => !i.day).length} saved for later
+          </p>
           {t.items
             .filter((i) => !i.day)
             .map((i) => (

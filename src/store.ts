@@ -8,10 +8,9 @@ export type State = {
   archive?: string;
 };
 export const empty: State = { trips: [], saved: [], recent: [] };
-export const db = openDB("atlas-local", 1, {
-  upgrade(d) {
-    d.createObjectStore("data");
-    d.createObjectStore("files");
+export const db = openDB("atlas-local", 2, {
+  upgrade(d, oldVersion) {
+    if(oldVersion===0){d.createObjectStore("data");d.createObjectStore("files");}
   },
 });
 // A date an older version let through must not stop the app from opening.

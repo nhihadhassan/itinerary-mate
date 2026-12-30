@@ -34,7 +34,7 @@ async function rpc(key: string, cmd: string, args: object = {}) {
       Authorization: "Bearer " + key,
       "Content-Type": "application/json",
     },
-    body: JSON.stringify({ cmd, args }),
+    body: JSON.stringify({ cmd, args: {...args, planningVersion: 2} }),
     signal: AbortSignal.timeout(15000),
   });
   if (!response.ok)
@@ -57,7 +57,10 @@ export function useSync(
   reload: () => void,
   toast: (s: string) => void,
 ) {
-  const { userId, getToken, isLoaded } = useAuth();
+  const auth = useAuth();
+  const localPreview = ["localhost","127.0.0.1"].includes(location.hostname);
+  const { getToken, isLoaded } = auth;
+  const userId = localPreview ? undefined : auth.userId;
   const [offlineReady, offline] = useState(false);
   useEffect(() => {
     if (!("serviceWorker" in navigator)) return;
@@ -218,7 +221,7 @@ export function CloudPanel({
         {cloud.offlineReady ? "App ready offline" : "Offline app unavailable"} ·
         Ticket files stay here
       </small>
-      {!isLoaded ? (
+      {["localhost","127.0.0.1"].includes(location.hostname) ? <p>Local preview · cloud sync is disabled.</p> : !isLoaded ? (
         <small>Sign-in needs a connection. You can still edit offline.</small>
       ) : !userId ? (
         <button

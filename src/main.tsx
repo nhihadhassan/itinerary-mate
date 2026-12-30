@@ -47,12 +47,13 @@ import "./style.css";
 import { ClerkProvider, useClerk } from "@clerk/react";
 import { CloudPanel, useSync } from "./cloud";
 function Header({ cloud }: { cloud: ReturnType<typeof useSync> }) {
-  const { pathname: p } = useLocation(),
+  const { pathname: p, search } = useLocation(),
     nav = useNavigate();
   const [dark, set] = useState(
     document.documentElement.dataset.theme === "dark",
   );
   const [open, show] = useState(false);
+  const [addMenu, setAddMenu] = useState(false);
   const { data, status } = useAtlas();
   useEffect(() => {
     if (cloud.userId && sessionStorage.getItem("atlasSigningIn")) {
@@ -95,7 +96,7 @@ function Header({ cloud }: { cloud: ReturnType<typeof useSync> }) {
                 <button
                   aria-label="Add"
                   className="plus"
-                  onClick={() => nav(inside ? trip + "?add=1" : "/trips/new")}
+                  onClick={() => inside ? setAddMenu(true) : nav("/trips/new")}
                 >
                   <Plus />
                 </button>
@@ -108,7 +109,7 @@ function Header({ cloud }: { cloud: ReturnType<typeof useSync> }) {
               ) : (
                 <NavLink
                   end
-                  to={to}
+                  to={inside && to.startsWith(trip) && new URLSearchParams(search).has("day") ? to+"?day="+new URLSearchParams(search).get("day") : to}
                   className={({ isActive }) =>
                     isActive ||
                     (!inside && to === "/" && !/^\/(saved|trips)/.test(p)) ||
@@ -140,6 +141,9 @@ function Header({ cloud }: { cloud: ReturnType<typeof useSync> }) {
           </button>
         </div>
       </header>
+      {addMenu && inside && <Sheet title="Add to trip" close={()=>setAddMenu(false)}>
+        {([{kind:"1",label:"Add stop"},{kind:"idea",label:"Save idea"},{kind:"booking",label:"Add booking"}]).map(({kind,label})=><button key={kind} className="outline" onClick={()=>{const day=new URLSearchParams(search).get("day");setAddMenu(false);nav(trip+"?add="+kind+(day?"&day="+day:""));}}><Plus/>{label}</button>)}
+      </Sheet>}
       {open && (
         <Sheet title="Profile" close={() => show(false)}>
           {status !== "On this device" && <p>{status}</p>}
@@ -367,7 +371,7 @@ function App() {
             <button onClick={() => location.reload()}>Retry</button>
           </>
         ) : (
-          "Opening Atlas…"
+          <p>Opening Atlas… If you have another Atlas tab open with an older version, close it to finish updating local storage.</p>
         )}
       </main>
     );
@@ -420,7 +424,7 @@ createRoot(document.getElementById("root")!).render(
   ) : (
     <ClerkProvider
       publishableKey={
-        import.meta.env.PROD
+        import.meta.env.PROD && !["localhost","127.0.0.1"].includes(location.hostname)
           ? "pk_live_Y2xlcmsuYXRsYXMubmhpaGFkaGFzc2FuLmNhJA"
           : "pk_test_bm90ZWQtaWJleC02Njc5LmNsZXJrLmFjY291bnRzLmRldiQ"
       }

@@ -29,6 +29,7 @@ test("discover, adapt, save and edit a trip", async ({ page }) => {
     .selectOption("0");
   await page.getByText("Save stop").click();
   await page.getByText("Places", { exact: true }).click();
+  await page.getByRole("button", {name:/Saved places/}).click();
   await expect(page.locator(".what", { hasText: "Tsukiji" })).toBeVisible();
 });
 test("theme, saved, filters, spin and empty results", async ({ page }) => {
@@ -39,7 +40,7 @@ test("theme, saved, filters, spin and empty results", async ({ page }) => {
   await page.getByLabel("Season").selectOption("Winter");
   await expect(page.getByText("Hokkaido in winter")).toBeVisible();
   await page.getByLabel("Save Hokkaido in winter").click();
-  await page.getByLabel("Style").selectOption("Food");
+  await page.getByLabel("Style").selectOption("Nature");
   await expect(page.getByText("No matches")).toBeVisible();
   await page.getByText("Clear filters").click();
   await page.getByText("Surprise me").click();
@@ -55,6 +56,7 @@ test("new plan survives offline reload", async ({
 }) => {
   await page.goto("/trips/new");
   await page.getByLabel("Where to?").fill("Alberta");
+  await page.getByRole("radio", {name:/Plan day by day/}).check();
   await page.getByText("Create trip").click();
   await expect(page.locator("h1").first()).toHaveText("Alberta");
   if (browserName === "chromium") {
@@ -145,6 +147,7 @@ test("privacy policy opens signed out", async ({ page }) => {
 test("reorder, move to a day and change trip length", async ({ page }) => {
   await page.goto("/trips/new");
   await page.getByLabel("Where to?").fill("Reorder");
+  await page.getByRole("radio", {name:/Plan day by day/}).check();
   await page.getByText("Create trip").click();
   for (const name of ["First", "Second"]) {
     await page.getByText("Add stop").click();
@@ -207,6 +210,7 @@ test("two tabs keep each other's work", async ({ page, context }) => {
 test("a bad stored date does not blank the app", async ({ page }) => {
   await page.goto("/trips/new");
   await page.getByLabel("Where to?").fill("Alberta");
+  await page.getByRole("radio", {name:/Plan day by day/}).check();
   await page.getByText("Create trip").click();
   await saved(page);
   await page.evaluate(
@@ -232,6 +236,7 @@ test("a ticket from a removed stop stays recoverable in Profile", async ({
 }) => {
   await page.goto("/trips/new");
   await page.getByLabel("Where to?").fill("Ticket test");
+  await page.getByRole("radio", {name:/Plan day by day/}).check();
   await page.getByText("Create trip").click();
   await page.getByText("Add stop").click();
   await page.getByLabel("Title").fill("Train");
@@ -239,13 +244,11 @@ test("a ticket from a removed stop stays recoverable in Profile", async ({
   await saved(page);
   await page.getByText("Travel day").click();
   page.once("dialog", (dialog) => dialog.accept());
-  await page
-    .locator("input[type=file]")
-    .setInputFiles({
-      name: "test.pdf",
-      mimeType: "application/pdf",
-      buffer: Buffer.from("%PDF-1.4 synthetic test"),
-    });
+  await page.locator("input[type=file]").setInputFiles({
+    name: "test.pdf",
+    mimeType: "application/pdf",
+    buffer: Buffer.from("%PDF-1.4 synthetic test"),
+  });
   await expect(page.getByRole("button", { name: "View ticket" })).toBeVisible();
   await page.getByRole("link", { name: "Plan", exact: true }).click();
   await page.locator(".what", { hasText: "Train" }).click();
