@@ -1,4 +1,10 @@
-import { dayList, normalize, type Entry, type Trip } from "./domain";
+import {
+  dayList,
+  normalize,
+  type Entry,
+  type Route,
+  type Trip,
+} from "./domain";
 import { experienceFor, guides, type Point } from "./guides";
 import cities from "./cities.json";
 
@@ -9,7 +15,7 @@ const regionalCities: Record<string, Point> = {
   "brazil:ilha grande": [-44.16, -23.14],
   "brazil:vila do abraao": [-44.168, -23.141],
   "brazil:angra dos reis": [-44.319, -23.006],
-  "peru:ollantaytambo": [-72.265, -13.258],
+  "peru:ollantaytambo": [-72.2636416, -13.2586707],
   "peru:aguas calientes": [-72.524, -13.155],
   "peru:machu picchu": [-72.545, -13.163],
   "peru:maras": [-72.155829, -13.3344523],
@@ -28,6 +34,31 @@ export function cityPoint(name: string, country: string): Point | undefined {
     rows.find((row) => normalize(String(row[2])) === normalize(country)) ||
     (rows.length === 1 ? rows[0] : undefined);
   return match ? [Number(match[3]), Number(match[4])] : undefined;
+}
+
+// Representative stations for the curated Japan by Rail itinerary. Coordinates
+// checked against named OSM stations through Photon. These are planning anchors,
+// not reservations or confirmation of a particular train service.
+const japanRailStations: Record<string, Point> = {
+  tokyo: [139.766706, 35.6812546],
+  hakone: [139.1036639, 35.2333709],
+  kyoto: [135.758766, 34.9853497],
+  osaka: [135.5001888, 34.7335385],
+  hiroshima: [132.4758369, 34.3973947],
+};
+export function isJapanRailRoute(route: Route) {
+  return (
+    route.id === "japan-rail" ||
+    ("source" in route && route.source === "japan-rail") ||
+    route.title === "Japan by Rail"
+  );
+}
+export function routeStopPoint(route: Route, name: string): Point | undefined {
+  return (
+    (isJapanRailRoute(route)
+      ? japanRailStations[normalize(name)]
+      : undefined) || cityPoint(name, route.country)
+  );
 }
 
 function parseCoordinates(text: string): Point | undefined {
