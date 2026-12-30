@@ -1,0 +1,402 @@
+import { test, expect, type Page } from "@playwright/test";
+import { blank } from "../src/domain";
+import { emptyDetails } from "../src/overview-model";
+import { overviewFixtures } from "./sol-fixtures";
+async function seed(
+  page: Page,
+  fixture: ReturnType<typeof overviewFixtures> & { archive?: string },
+) {
+  await page.route("**/sol-overview-fixture", (route) =>
+    route.fulfill({ contentType: "text/html", body: "<html>Fixture</html>" }),
+  );
+  await page.goto("/sol-overview-fixture");
+  await page.evaluate(async ({ trips, details, archive }) => {
+    localStorage.setItem("atlas-network-routes", "off");
+    localStorage.setItem("atlasTheme", "dark");
+    const db = await new Promise<IDBDatabase>((resolve, reject) => {
+      const r = indexedDB.open("atlas-local", 2);
+      r.onupgradeneeded = () => {
+        r.result.createObjectStore("data");
+        r.result.createObjectStore("files");
+      };
+      r.onsuccess = () => resolve(r.result);
+      r.onerror = () => reject(r.error);
+    });
+    await new Promise<void>((resolve, reject) => {
+      const tx = db.transaction("data", "readwrite"),
+        store = tx.objectStore("data");
+      store.put({ trips, saved: [], recent: [], archive }, "local");
+      trips.forEach((t, i) => store.put(details[i], "overview:local:" + t.id));
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error);
+    });
+    db.close();
+  }, fixture);
+}
+test("adaptive overview, personal travel details, practice and offline access", async ({
+  page,
+  context,
+  browserName,
+}, testInfo) => {
+  test.setTimeout(60000);
+  const fixture = overviewFixtures();
+  await seed(page, fixture);
+  for (const stage of ["upcoming", "active", "undated", "past"]) {
+    await page.goto("/trips/sol-" + stage + "/overview");
+    await expect(
+      page.getByRole("heading", { name: "Brazil · Rio & Ilha Grande" }),
+    ).toBeVisible();
+    await expect(page.locator(".overview-hero")).toContainText(
+      stage === "upcoming"
+        ? "Upcoming"
+        : stage === "active"
+          ? "Day 4"
+          : stage === "undated"
+            ? "Dreaming"
+            : "Trip recap",
+    );
+    await expect(page.locator(".overview-days li")).toHaveCount(5);
+    await page.getByRole("button", { name: "View all 12 days" }).click();
+    await expect(page.locator(".overview-days li")).toHaveCount(12);
+    await expect(page.locator("#preparation details[open]")).toHaveCount(0);
+    await expect
+      .poll(() =>
+        page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
+      )
+      .toBeTruthy();
+    await page.getByRole("button", { name: "Show fewer days" }).click();
+    if (stage !== "undated")
+      await page.screenshot({
+        path: testInfo.outputPath(stage + ".png"),
+        fullPage: true,
+      });
+  }
+  await page.goto("/trips/sol-upcoming/overview");
+  await expect(
+    page.getByRole("region", { name: "Interactive trip map" }),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "Edit budget" }).click();
+  await page.getByLabel("Budget", { exact: true }).fill("0");
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(page.locator("#budget")).toContainText("over budget");
+  await page.getByRole("button", { name: "Add cost" }).click();
+  await page.getByLabel("Description").fill("Test meal");
+  await page.getByLabel("Actual amount").fill("0");
+  await page.getByLabel("Planned amount").fill("12");
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await page.getByText("Recorded expenses · 5").click();
+  await expect(page.getByText("Test meal")).toBeVisible();
+  await page.getByText("Packing list · 2 of 4 packed").click();
+  await page.getByRole("checkbox", { name: "Sunscreen" }).check();
+  await expect(page.getByText("Packing list · 3 of 4 packed")).toBeVisible();
+  await expect(page.locator("#flights")).toContainText("(+1)");
+  await page.getByRole("button", { name: "Add flight" }).click();
+  await page
+    .getByRole("combobox", { name: "Leg", exact: true })
+    .selectOption("Connection");
+  await page.getByLabel("Carrier").fill("Fixture Air");
+  await page.getByLabel("Departure airport").fill("Rio GIG");
+  await page.getByLabel("Arrival airport").fill("São Paulo GRU");
+  await page
+    .getByRole("button", { name: /Departure date.*Choose a date/ })
+    .click();
+  await page
+    .getByRole("textbox", { name: "Type a date" })
+    .fill("January 6, 2027");
+  await page.getByRole("textbox", { name: "Type a date" }).press("Enter");
+  await page.getByLabel("Departure IANA time zone").fill("America/Sao_Paulo");
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(page.locator("#flights")).toContainText(
+    "Connection · Fixture Air",
+  );
+  await expect(page.locator("#flights")).toContainText("time unknown");
+  await page.getByText("Visa requirements · Brazil", { exact: true }).click();
+  await page.getByRole("button", { name: "Add check", exact: true }).click();
+  await page.getByLabel("Passport country").fill("Canada");
+  await page
+    .getByLabel("Official guidance URL")
+    .fill("https://travel.gc.ca/destinations/brazil");
+  await page
+    .getByRole("combobox", { name: "Your review status" })
+    .selectOption("Needs review");
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(page.locator("#preparation")).toContainText(
+    "Brazil · Needs review",
+  );
+  await page.reload();
+  await expect(page.locator("#flights")).toContainText(
+    "Connection · Fixture Air",
+  );
+  await expect(page.getByText("Packing list · 3 of 4 packed")).toBeVisible();
+  await page.getByText("Visa requirements · Brazil", { exact: true }).click();
+  await expect(page.locator("#preparation")).toContainText(
+    "Brazil · Needs review",
+  );
+  await page.getByText("Visa requirements · Brazil", { exact: true }).click();
+  await page.getByRole("button", { name: "Phrase sheet" }).click();
+  await expect(page.locator(".phrase-groups .phrase-row")).toHaveCount(25);
+  await page.screenshot({
+    path: testInfo.outputPath("phrase-sheet.png"),
+    fullPage: true,
+  });
+  await page.locator(".phrase-row button").nth(1).click();
+  await expect(page.locator(".practice-answer")).toContainText(
+    "Hi, how are you?",
+  );
+  await expect(page.locator(".practice-answer")).not.toContainText(
+    "Oi, tudo bem?",
+  );
+  await page.getByRole("button", { name: "Show answer" }).click();
+  await expect(page.locator(".practice-answer")).toContainText("Oi, tudo bem?");
+  await page.getByRole("button", { name: "Next phrase" }).click();
+  await expect(page.locator(".practice-answer")).not.toContainText("meu nome");
+  await page.getByRole("button", { name: "End practice" }).click();
+  await page.getByRole("link", { name: /Day 3/ }).click();
+  await expect(page).toHaveURL(/\?day=3/);
+  await page.goto("/trips/sol-upcoming/overview?phrases=1");
+  await expect(page.locator(".phrase-row")).toHaveCount(25);
+  await page.evaluate(async () => {
+    await navigator.serviceWorker.ready;
+  });
+  await context.setOffline(true);
+  if (browserName === "chromium") {
+    await page.reload();
+    await expect(page.locator(".phrase-row")).toHaveCount(25);
+  }
+  await page.locator(".phrase-row button").nth(3).click();
+  await expect(page.getByRole("button", { name: "Show answer" })).toBeVisible();
+  await context.setOffline(false);
+});
+
+test("language catalogue, multilingual and custom phrase sheets", async ({
+  page,
+  browserName,
+}) => {
+  const fixture = overviewFixtures();
+  const cases = [
+    ["Portugal", "Lisbon", "pt-PT"],
+    ["Morocco", "Marrakech", "ar-MA"],
+    ["Japan", "Tokyo", "ja"],
+    ["Canada", "Montréal", "en"],
+    ["Portugal & Spain", "Lisbon", "pt-PT"],
+    ["Xanadu", "Xanadu", "personal"],
+  ];
+  for (const [country, city] of cases) {
+    const trip = {
+      ...blank(country, 1, "", "UTC"),
+      id:
+        "language-" +
+        city.toLowerCase().replace(/[^a-z]/g, "") +
+        "-" +
+        country.length,
+      country,
+      stops: [{ name: city, nights: 0 }],
+    };
+    if (country === "Portugal & Spain")
+      trip.stops = [
+        { name: "Lisbon", nights: 1 },
+        { name: "Madrid", nights: 0 },
+      ];
+    fixture.trips.push(trip);
+    fixture.details.push(emptyDetails());
+  }
+  await seed(page, fixture);
+  for (let i = 0; i < cases.length; i++) {
+    const [country, , locale] = cases[i];
+    await page.goto(
+      "/trips/" + fixture.trips[i + 4].id + "/overview?phrases=1",
+    );
+    await expect(page.locator(".phrase-sheet-body select").last()).toHaveValue(
+      locale,
+    );
+    if (locale !== "personal")
+      await expect(page.locator(".phrase-row")).toHaveCount(25);
+    if (country === "Morocco") {
+      await expect(
+        page.locator(".phrase-row b[lang='ar-MA']").first(),
+      ).toBeVisible();
+      await page
+        .locator(".phrase-sheet-body")
+        .getByLabel("Language")
+        .selectOption("fr");
+      await expect(page.locator(".phrase-sheet h1")).toHaveText("French");
+    }
+    if (country === "Japan")
+      await expect(
+        page.locator(".phrase-row .phrase-local small").first(),
+      ).toBeVisible();
+    if (country === "Canada") {
+      await page
+        .locator(".phrase-sheet-body")
+        .getByLabel("Language")
+        .selectOption("fr-CA");
+      await expect(page.locator(".phrase-sheet h1")).toHaveText(
+        "French (Canada)",
+      );
+    }
+    if (country === "Portugal & Spain") {
+      await page
+        .locator(".phrase-sheet-body")
+        .getByLabel("Destination")
+        .selectOption("Spain");
+      await expect(page.locator(".phrase-sheet h1")).toHaveText(
+        "Spanish (Spain)",
+      );
+    }
+    if (locale === "personal") {
+      await expect(page.locator(".phrase-sheet-body")).toContainText(
+        "No built-in language sheet",
+      );
+      await page
+        .locator(".phrase-sheet-body")
+        .getByRole("button", { name: "Add phrase" })
+        .click();
+      await page.getByLabel("Local phrase").fill("Salut!");
+      await page.getByLabel("English meaning").fill("Hi!");
+      await page.getByRole("button", { name: "Save phrase" }).click();
+      await expect(page.locator(".phrase-row")).toHaveCount(1);
+      await page.locator(".phrase-row button").first().click();
+      await expect(page.locator(".practice-answer")).toContainText("Hi!");
+      await expect(page.locator(".practice-answer")).not.toContainText(
+        "Salut!",
+      );
+      await page.getByRole("button", { name: "Show answer" }).click();
+      await expect(page.locator(".practice-answer")).toContainText("Salut!");
+      await page.getByRole("button", { name: "Phrase sheet" }).click();
+      await page.reload();
+      await expect(page.locator(".phrase-row")).toHaveCount(1);
+    }
+  }
+  await page.goto("/trips/sol-upcoming/overview?phrases=1");
+  await page.evaluate(() => {
+    window.print = () => {
+      document.body.dataset.printRequested = "yes";
+    };
+  });
+  await page.getByRole("button", { name: "Print / Save PDF" }).click();
+  await expect(page.locator("body")).toHaveAttribute(
+    "data-print-requested",
+    "yes",
+  );
+  if (browserName === "chromium") {
+    await page.emulateMedia({ media: "print" });
+    await expect(page.locator("header")).toBeHidden();
+    await expect(page.locator(".phrase-row")).toHaveCount(25);
+  }
+});
+
+test("archive costs are opt-in, preserve currency and restore with personal backup", async ({
+  page,
+}) => {
+  const fixture = overviewFixtures();
+  const trip = {
+    ...blank("Portugal", 2, "2026-11-01", "Europe/Lisbon"),
+    id: "legacy-portugal-2026",
+    country: "Portugal",
+  };
+  const archive = JSON.stringify({
+    version: 2,
+    trips: {
+      "portugal-2026": {
+        activities: [],
+        actuals: {
+          expenses: [
+            {
+              title: "Fixture lunch",
+              category: "Food",
+              amount: 10,
+              currency: "EUR",
+              cadEquivalent: 16.25,
+            },
+          ],
+        },
+      },
+    },
+  });
+  await seed(page, { trips: [trip], details: [emptyDetails()], archive });
+  await page.goto("/trips/" + trip.id + "/overview");
+  await expect(page.locator("#budget")).toContainText("$0.00 spent");
+  await page.getByText("Archived costs · 1 available").click();
+  await page.getByRole("button", { name: "Import 1 archived costs" }).click();
+  await expect(page.locator("#budget")).toContainText("$16.25 spent");
+  await expect(page.locator("#budget")).toContainText(
+    "Archived costs · 0 available",
+  );
+  await page.getByText("Recorded expenses · 1").click();
+  await expect(page.locator("#budget")).toContainText(
+    "Archived CAD equivalent",
+  );
+  await page.reload();
+  await expect(page.locator("#budget")).toContainText("$16.25 spent");
+  const downloaded = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Export travel details" }).click();
+  const file = await downloaded;
+  const path = await file.path();
+  expect(path).toBeTruthy();
+  await page
+    .getByRole("button", { name: "Clear travel details" })
+    .click({ trial: true });
+  page.once("dialog", (dialog) => dialog.accept());
+  await page.getByRole("button", { name: "Clear travel details" }).click();
+  await expect(page.locator("#budget")).toContainText("$0.00 spent");
+  page.once("dialog", (dialog) => dialog.accept());
+  await page.locator(".overview-import input").setInputFiles(path!);
+  await expect(page.locator("#budget")).toContainText("$16.25 spent");
+});
+
+test("malformed personal records remain recoverable without replacing stored data", async ({
+  page,
+}) => {
+  await seed(page, overviewFixtures());
+  const damaged = {
+    currency: "CAD",
+    budget: -1,
+    unexpected: "keep this original",
+  };
+  await page.evaluate(async (damaged) => {
+    const database = await new Promise<IDBDatabase>((resolve, reject) => {
+      const open = indexedDB.open("atlas-local", 2);
+      open.onsuccess = () => resolve(open.result);
+      open.onerror = () => reject(open.error);
+    });
+    await new Promise<void>((resolve, reject) => {
+      const tx = database.transaction("data", "readwrite");
+      tx.objectStore("data").put(damaged, "overview:local:sol-upcoming");
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error);
+    });
+    database.close();
+  }, damaged);
+  await page.goto("/trips/sol-upcoming/overview");
+  await expect(
+    page.getByRole("heading", {
+      name: "Personal travel details need recovery",
+    }),
+  ).toBeVisible();
+  const download = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Export recovery record" }).click();
+  const file = await download;
+  expect(file.suggestedFilename()).toBe("atlas-personal-recovery.json");
+  const remaining = await page.evaluate(async () => {
+    const database = await new Promise<IDBDatabase>((resolve, reject) => {
+      const open = indexedDB.open("atlas-local", 2);
+      open.onsuccess = () => resolve(open.result);
+      open.onerror = () => reject(open.error);
+    });
+    const result = await new Promise((resolve, reject) => {
+      const request = database
+        .transaction("data")
+        .objectStore("data")
+        .get("overview:local:sol-upcoming");
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error);
+    });
+    database.close();
+    return result;
+  });
+  expect(remaining).toEqual(damaged);
+  await page.getByRole("link", { name: "Open plan", exact: true }).click();
+  await expect(
+    page.getByRole("heading", { name: "Brazil · Rio & Ilha Grande" }),
+  ).toBeVisible();
+});

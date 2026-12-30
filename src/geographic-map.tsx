@@ -26,6 +26,7 @@ export function GeographicMap({
   select,
   saveTrip,
   compact = false,
+  overview = false,
   initialFilter = "all",
   focusId,
 }: {
@@ -34,6 +35,7 @@ export function GeographicMap({
   select: (item: Entry) => void;
   saveTrip?: (trip: Trip, label?: string) => void;
   compact?: boolean;
+  overview?: boolean;
   initialFilter?: "all" | "day";
   focusId?: string;
 }) {
@@ -42,6 +44,7 @@ export function GeographicMap({
   const [focusRequest, requestFocus] = useState(0);
   useEffect(() => setActive(""), [day]);
   const [automatic, setAutomatic] = useState(() => {
+    if (overview) return false;
     try {
       return localStorage.getItem("atlas-automatic-addresses") !== "off";
     } catch {
@@ -238,7 +241,7 @@ export function GeographicMap({
   return (
     <section className={"geographic-map" + (compact ? " compact-geo-map" : "")}>
       <div className="trip-map-heading row">
-        <h2>{filter === "all" ? "Trip map" : "Day map"}</h2>
+        {!overview && <h2>{filter === "all" ? "Trip map" : "Day map"}</h2>}
         <div className="map-controls" aria-label="Map filters">
           <button
             type="button"

@@ -14,6 +14,7 @@ import {
   Link,
   useLocation,
   useNavigate,
+  useNavigationType,
   NavLink,
 } from "react-router-dom";
 import {
@@ -26,6 +27,7 @@ import {
   Plus,
   Map,
   Calendar,
+  LayoutDashboard,
   MapPin,
   Download,
 } from "lucide-react";
@@ -66,6 +68,7 @@ function Header({ cloud }: { cloud: ReturnType<typeof useSync> }) {
   const links = inside
     ? ([
         ["Trips", "/trips", BriefcaseBusiness],
+        ["Overview", trip + "/overview", LayoutDashboard],
         ["Plan", trip, Calendar],
         ["Map", trip + "/map", Map],
         ["Places", trip + "/places", MapPin],
@@ -91,8 +94,8 @@ function Header({ cloud }: { cloud: ReturnType<typeof useSync> }) {
         </Link>
         <nav>
           {links.map(([label, to, I], i) => (
-            <span key={label}>
-              {i === 2 && (
+            <span key={label} className={label === "Overview" ? "desktop-overview-link" : undefined}>
+              {((inside && label === "Map") || (!inside && i === 2)) && (
                 <button
                   aria-label="Add"
                   className="plus"
@@ -113,7 +116,7 @@ function Header({ cloud }: { cloud: ReturnType<typeof useSync> }) {
                   className={({ isActive }) =>
                     isActive ||
                     (!inside && to === "/" && !/^\/(saved|trips)/.test(p)) ||
-                    (inside && i === 1 && p.endsWith("/today"))
+                    (inside && label === "Plan" && p.endsWith("/today"))
                       ? "active"
                       : ""
                   }
@@ -238,6 +241,8 @@ function App() {
   const persisted = useRef(empty);
   const saving = useRef(false);
   const loc = useLocation();
+  const navigation = useNavigationType();
+  const scrollPositions = useRef(new globalThis.Map<string,number>());
   useEffect(() => {
     read("local")
       .then((s) => {
@@ -248,8 +253,16 @@ function App() {
         report("Storage unavailable");
       });
   }, []);
+  useLayoutEffect(() => {
+    const path=loc.pathname;
+    const restore = navigation==="POP" || path==="/trips";
+    const saved=restore ? scrollPositions.current.get(path) || 0 : 0;
+    const frame=requestAnimationFrame(()=>window.scrollTo(0,saved));
+    const keep=()=>scrollPositions.current.set(path,window.scrollY);
+    window.addEventListener("scroll",keep,{passive:true});
+    return()=>{cancelAnimationFrame(frame);window.removeEventListener("scroll",keep)};
+  },[loc.pathname]);
   useEffect(() => {
-    window.scrollTo(0, 0);
     const part = loc.pathname.split("/")[1];
     document.title =
       "Atlas · " +
@@ -376,7 +389,7 @@ function App() {
       </main>
     );
   return (
-    <C.Provider value={{ data, update, toast, status }}>
+    <C.Provider value={{ data, update, toast, status, account: cloud.userId || (!cloud.isLoaded ? cloud.session?.subject : undefined) || "local", personalCall: cloud.userId && cloud.session?.subject === cloud.userId ? cloud.call : undefined }}>
       <Header cloud={cloud} />
       {status.startsWith("Unsaved") && (
         <div role="alert">
@@ -457,7 +470,7 @@ async function register() {
     bar.className = "updateBar";
     bar.textContent = "New version ready · Reload";
     bar.onclick = () => {
-      if (document.documentElement.dataset.saving) {
+      if (document.documentElement.dataset.saving || document.documentElement.dataset.personalSaving) {
         alert(
           "Finish saving or export your unsaved plans before updating Atlas.",
         );
@@ -468,7 +481,7 @@ async function register() {
       );
       next.postMessage("update");
     };
-    document.body.append(bar);
+    document.body.prepend(bar);
   };
   offer();
   registration.addEventListener("updatefound", () => {
