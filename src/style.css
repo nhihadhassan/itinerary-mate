@@ -3325,3 +3325,7 @@ body:has(.sheet-open) { padding-bottom:0; }
 }
 
 @media print { body:has(.phrase-sheet) .updateBar { display:none!important; } }
+
+/* Keep lower overview controls steady while the lazy map initializes. */
+.overview-map-loading,.overview-root #trip-map .geographic-map { min-height:calc(clamp(280px,29vw,470px) + 100px); }
+.overview-map-loading p { border-radius:12px; padding:20px; background:var(--sky); margin:0; min-height:clamp(280px,29vw,470px); }

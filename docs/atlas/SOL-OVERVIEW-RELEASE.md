@@ -55,3 +55,13 @@ Local unit/database and browser tests exercise stages, timezone boundaries, cost
 - The review URL was verified with an active service worker. Manual review also verified photo keyboard-focus captions and credit preview, whole-map expansion, the undated Set dates editor, active Today entry from My trips, and exact day navigation.
 - Screenshots were captured at 1440px desktop and 375px phone in light and night themes. The Brazilian Portuguese PDF was rendered and confirmed as a single A4 page with all 25 bilingual rows.
 - Main's map-path and illustrative connection updates (#26 and #27) were incorporated into this isolated branch. The pre-existing primary checkout and working changes were left alone.
+
+## Production release review
+
+30 December 2026 · PR #28
+
+- Review hardened personal sync retries, bounded payload validation, recovery exports for malformed records, and map loading stability.
+- The database migration was applied to the designated Atlas schema after the isolated migration-chain tests passed. The existing library checksum and prior sync function body checksum matched their pre-migration values. RLS is enabled and direct anonymous, authenticated and service-role reads are denied.
+- A live database smoke test used temporary synthetic subjects in a rolled-back transaction. Save, read, cross-account isolation, stale revision rejection and delegated library reads passed. No synthetic or real overview records were left in production by that check.
+- Release checks: 40 unit/database tests and the production build passed. The full 90-browser-test run passed 89 cases, with one WebKit map-loading/layout timeout passing on retry. After reserving the map loading area, all 12 Overview-specific tests passed across desktop, phone and compact projects.
+- The Atlas-specific Vercel preview built successfully. Native-speaker review, real authenticated device sync and physical phone cold-offline reload remain owner checks.

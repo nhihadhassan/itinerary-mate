@@ -598,7 +598,13 @@ function OverviewMap({
   if (!online) return <RouteSummary trip={trip} />;
   return (
     <OverviewMapBoundary fallback={<RouteSummary trip={trip} />}>
-      <Suspense fallback={<p>Opening map…</p>}>
+      <Suspense
+        fallback={
+          <div className="overview-map-loading" role="status">
+            <p>Opening map…</p>
+          </div>
+        }
+      >
         <GeographicMap trip={trip} day={day} select={select} compact overview />
       </Suspense>
     </OverviewMapBoundary>

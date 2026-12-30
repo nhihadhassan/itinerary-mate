@@ -72,6 +72,9 @@ test("adaptive overview, personal travel details, practice and offline access", 
       });
   }
   await page.goto("/trips/sol-upcoming/overview");
+  await expect(
+    page.getByRole("region", { name: "Interactive trip map" }),
+  ).toBeVisible();
   await page.getByRole("button", { name: "Edit budget" }).click();
   await page.getByLabel("Budget", { exact: true }).fill("0");
   await page.getByRole("button", { name: "Save", exact: true }).click();
