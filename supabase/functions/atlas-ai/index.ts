@@ -1,6 +1,11 @@
 import postgres from "npm:postgres@3.4.7";
 import { createRemoteJWKSet, jwtVerify } from "npm:jose@6.1.3";
-import { validateDraft, draftSchema, instruction } from "./draft.ts";
+import {
+  validateDraft,
+  draftSchema,
+  instruction,
+  requestedDays,
+} from "./draft.ts";
 
 const sql = postgres(Deno.env.get("SUPABASE_DB_URL")!, {
   prepare: false,
@@ -96,6 +101,10 @@ Deno.serve(async (req) => {
             : 429,
         { reason: reservation.result },
       );
+    const duration = requestedDays(prompt);
+    const exactLength = duration
+      ? ` The requested duration is exactly ${duration} days, with ${duration - 1} total nights.`
+      : "";
     const response = await fetch(
       `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`,
       {
@@ -105,7 +114,7 @@ Deno.serve(async (req) => {
           "Content-Type": "application/json",
         },
         body: JSON.stringify({
-          systemInstruction: { parts: [{ text: instruction }] },
+          systemInstruction: { parts: [{ text: instruction + exactLength }] },
           contents: [{ parts: [{ text: prompt.trim() }] }],
           generationConfig: {
             responseMimeType: "application/json",
@@ -132,6 +141,7 @@ Deno.serve(async (req) => {
           .map((part: { text?: string }) => part.text ?? "")
           .join(""),
       ),
+      duration,
     );
     return draft ? answer(200, draft) : answer(422, { reason: "draft" });
   } catch (error) {
