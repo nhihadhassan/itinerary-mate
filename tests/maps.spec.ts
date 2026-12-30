@@ -182,9 +182,8 @@ test("saved addresses are located automatically and reused without a new lookup"
     .getByLabel("Address or link")
     .fill("200 Queen Street West, Toronto, Canada");
   await page.getByRole("button", { name: "Save stop" }).click();
-  await pin.click();
-  await expect(page.locator(".geo-detail")).toContainText("City-level marker");
-  await expect(page.locator(".geo-detail")).not.toContainText("Address match");
+  await expect(pin).toHaveCount(0);
+  await expect(page.getByText("Locations to resolve")).toBeVisible();
   expect(await requests()).toEqual([address]);
 });
 

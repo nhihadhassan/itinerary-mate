@@ -410,7 +410,14 @@ export function StreetMap({
       if (group) group.pins.push(pin);
       else groups.push({ pins: [pin], position });
     }
-    for (const group of groups) {
+    const labelled: L.Bounds[] = [];
+    const orderedGroups = [...groups].sort(
+      (a, b) =>
+        Number(b.pins.some((p) => p.id === active)) -
+          Number(a.pins.some((p) => p.id === active)) ||
+        Number(b.pins.some((p) => p.city)) - Number(a.pins.some((p) => p.city)),
+    );
+    for (const group of orderedGroups) {
       const pin = group.pins.find((p) => p.id === active) || group.pins[0];
       const cluster = group.pins.length > 1;
       const selected = pin.id === active;
@@ -443,10 +450,29 @@ export function StreetMap({
           (cluster ? "Map locations: " : "Map marker: ") + names,
         );
       marker.getElement()?.setAttribute("aria-pressed", String(selected));
+      const pos = group.position;
+      const width = Math.min(150, Math.max(48, pin.title.length * 7));
+      const labelBounds = L.bounds(
+        L.point(pos.x - width / 2 - 6, pos.y - 48),
+        L.point(pos.x + width / 2 + 6, pos.y - 16),
+      );
+      const clear =
+        !labelled.some((rect) => rect.intersects(labelBounds)) &&
+        !groups.some(
+          (other) =>
+            other !== group &&
+            labelBounds.intersects(
+              L.bounds(
+                other.position.subtract(L.point(20, 20)),
+                other.position.add(L.point(20, 20)),
+              ),
+            ),
+        );
       if (
         !cluster &&
-        (selected || (sequence.length > 1 && map.getZoom() >= 8))
+        (selected || (clear && (pin.city || map.getZoom() >= 9)))
       ) {
+        labelled.push(labelBounds);
         const label = document.createElement("span");
         label.textContent = pin.title;
         marker.bindTooltip(label, {

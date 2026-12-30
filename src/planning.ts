@@ -1,5 +1,6 @@
 import {
   fixed,
+  entryKind,
   dayList,
   ordered,
   current,
@@ -27,8 +28,14 @@ export function stayIndex(trip: Trip, day: number) {
 }
 export function areaFor(trip: Trip, day: number) {
   const stay = trip.stops[stayIndex(trip, day)];
+  const first = ordered(trip, day)[0];
+  const arrival =
+    first && entryKind(first) === "flight" && /^arriv/i.test(first.title)
+      ? first.address
+      : undefined;
   return (
     trip.dayOrigins?.[day] ||
+    arrival ||
     stay?.origin ||
     stay?.name ||
     dayList(trip)[day - 1] ||

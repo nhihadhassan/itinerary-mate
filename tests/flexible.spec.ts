@@ -28,6 +28,9 @@ test("mixed planning: saved places, booking, gap assignment and undo", async ({
   await page.locator("input[name=time]").fill("16:00");
   await page.getByLabel("Booked · keep this day when replanning").check();
   await page.getByRole("button", { name: "Save stop" }).click();
+  await page
+    .getByText("Day settings & journey estimates", { exact: true })
+    .click();
   await expect(
     page.getByText("Before 4:00 PM · Sugarloaf Mountain"),
   ).toBeVisible();
@@ -186,6 +189,9 @@ test("Brazil timing is recalculated from entered legs and a changed origin", asy
   await page.getByRole("button", { name: "Create trip" }).click();
   await page.getByRole("button", { name: "Day 2", exact: true }).click();
   await page
+    .getByText("Day settings & journey estimates", { exact: true })
+    .click();
+  await page
     .locator(".timing-origin")
     .getByRole("button", { name: "Change" })
     .click();
@@ -213,6 +219,10 @@ test("Brazil timing is recalculated from entered legs and a changed origin", asy
     ["Parque Lage", "Bar Urca", "25"],
     ["Bar Urca", "Sugarloaf Mountain", "5"],
   ]) {
+    if ((await page.locator(".day-timing").getAttribute("open")) === null)
+      await page
+        .getByText("Day settings & journey estimates", { exact: true })
+        .click();
     await page
       .getByRole("button", { name: "Journey estimates", exact: true })
       .click();

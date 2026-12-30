@@ -22,7 +22,7 @@ type LookupState = {
 };
 
 const endpoint = "https://photon.komoot.io/api/";
-const cacheKey = (key: string) => "atlas-geocode-v1:" + key;
+const cacheKey = (key: string) => "atlas-geocode-v2:" + key;
 const maxRequestsPerDay = 60;
 const minimumInterval = 1250;
 let nextRequestAt = 0;
@@ -161,7 +161,10 @@ export function selectGeocode(
     throw new Error("Invalid address lookup response");
   const number =
     request.address.match(/^\s*(\d+[a-z]?)\b/i)?.[1] ||
-    request.address.match(/,\s*(\d+[a-z]?)\s*(?=,|$|[-–])/i)?.[1];
+    request.address.match(/,\s*(\d+[a-z]?)\s*(?=,|$|[-–])/i)?.[1] ||
+    request.address.match(
+      /^(?:rua|avenida|rue|via|calle)\b[^,]*?\s(\d+[a-z]?)\s*(?=,|$)/i,
+    )?.[1];
   let best: { score: number; match: GeocodeMatch } | undefined;
   for (const feature of payload.features) {
     const p = feature?.properties;
@@ -193,6 +196,38 @@ export function selectGeocode(
     );
     const nameMatch = matchingName(request.address, p.name);
     if (!streetMatch && !nameMatch) continue;
+    // Explicit neighbourhoods must match when the service identifies one.
+    const parts = request.address
+      .split(",")
+      .map((part) => normalize(part.trim()));
+    const neighbourhoods = [p.district, p.suburb, p.neighbourhood]
+      .filter((v) => typeof v === "string")
+      .map((v) => normalize(v));
+    const cityIndex = parts.findIndex(
+      (part, index) =>
+        index > 0 &&
+        (part === normalize(String(p.city || "")) ||
+          !!cityPoint(part, request.country)),
+    );
+    const specified =
+      cityIndex > 1
+        ? parts
+            .slice(1, cityIndex)
+            .filter(
+              (part) =>
+                part &&
+                !/^(?:\d|apt\b|apartment\b|unit\b|suite\b|floor\b|building\b|block\b)/.test(
+                  part,
+                ),
+            )
+        : [];
+    if (
+      specified.length &&
+      (number || neighbourhoods.length > 0) &&
+      !specified.some((part) => neighbourhoods.includes(part))
+    )
+      continue;
+
     const numberMatch = Boolean(
       number && normalize(String(p.housenumber || "")) === normalize(number),
     );
@@ -207,15 +242,9 @@ export function selectGeocode(
     // City names are often included in full street addresses. Do not accept
     // a city centre as a match for an unrecognised street or building.
     if (area) continue;
-    if (
-      number &&
-      ((!numberMatch && p.housenumber) || (!numberMatch && !streetMatch))
-    )
-      continue;
+    if (number && !numberMatch) continue;
     const precision =
-      p.type === "street" ||
-      (number && !numberMatch) ||
-      (!number && streetMatch && !nameMatch)
+      p.type === "street" || (!number && streetMatch && !nameMatch)
         ? "street"
         : "address";
     const label = [
