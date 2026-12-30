@@ -203,12 +203,27 @@ export function selectGeocode(
     const neighbourhoods = [p.district, p.suburb, p.neighbourhood]
       .filter((v) => typeof v === "string")
       .map((v) => normalize(v));
-    const specified = parts
-      .slice(1, -2)
-      .filter((part) => part && !/^\d/.test(part));
+    const cityIndex = parts.findIndex(
+      (part, index) =>
+        index > 0 &&
+        (part === normalize(String(p.city || "")) ||
+          !!cityPoint(part, request.country)),
+    );
+    const specified =
+      cityIndex > 1
+        ? parts
+            .slice(1, cityIndex)
+            .filter(
+              (part) =>
+                part &&
+                !/^(?:\d|apt\b|apartment\b|unit\b|suite\b|floor\b|building\b|block\b)/.test(
+                  part,
+                ),
+            )
+        : [];
     if (
       specified.length &&
-      neighbourhoods.length &&
+      (number || neighbourhoods.length > 0) &&
       !specified.some((part) => neighbourhoods.includes(part))
     )
       continue;
