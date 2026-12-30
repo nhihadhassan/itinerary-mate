@@ -35,3 +35,68 @@ test("rail trace follows the connected track geometry rather than a direct line"
   assert.equal(traceRail(disconnected,start,end,zoom),undefined);
   assert.ok(railCorridor([-72.2705,-13.263],[-72.524,-13.155]).length<=36);
 });
+
+test("custom path input preserves verified coordinates and rejects bad or stale geometry", async () => {
+  const { parsePathCoordinates, pathMatchesLeg, coarseCoordinates } =
+    await import("../src/map-paths.ts");
+  const points = parsePathCoordinates("-22.9557, -43.1669\n-22.9517, -43.165");
+  assert.deepEqual(points, [
+    [-43.1669, -22.9557],
+    [-43.165, -22.9517],
+  ]);
+  assert.deepEqual(
+    parsePathCoordinates(
+      JSON.stringify({ type: "LineString", coordinates: points }),
+    ),
+    points,
+  );
+  assert.throws(() => parsePathCoordinates("91,0\n0,0"));
+  assert.throws(() => parsePathCoordinates("1,1\n1,1"));
+  assert.ok(coarseCoordinates("-22.984, -43.203"));
+  assert.ok(!coarseCoordinates("-22.9556234, -43.1670274"));
+  const path = {
+    fromId: "a",
+    toId: "b",
+    mode: "cable",
+    source: "Public map",
+    points,
+  };
+  const leg = {
+    id: "a→b",
+    mode: "cable",
+    from: { id: "a", point: points[0] },
+    to: { id: "b", point: points[1] },
+  };
+  assert.ok(pathMatchesLeg(path, leg));
+  assert.ok(
+    !pathMatchesLeg(path, {
+      ...leg,
+      to: { id: "b", point: [-43.156, -22.949] },
+    }),
+  );
+  assert.equal(
+    inferMode(
+      { ...leg.from, title: "Sugarloaf cable car" },
+      { ...leg.to, title: "Sugarloaf sunset" },
+    ),
+    "cable",
+  );
+});
+
+test("a ferry or cable trace does not use an unconnected distant network", () => {
+  const zoom = 14,
+    n = 2 ** zoom * 4096,
+    base = n / 2;
+  const start = [0, 0],
+    end = [(1000 / n) * 360, 0];
+  const lines = [
+    [
+      [base, base],
+      [base + 1000, base],
+    ],
+  ];
+  assert.ok(traceRail(lines, start, end, zoom, "boat"));
+  assert.ok(traceRail(lines, start, end, zoom, "cable"));
+  assert.equal(traceRail(lines, [0, 0.02], end, zoom, "boat"), undefined);
+  assert.equal(traceRail(lines, [0, 0.02], end, zoom, "cable"), undefined);
+});

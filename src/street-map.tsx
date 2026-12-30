@@ -5,6 +5,11 @@ import { Minus, Plus, RotateCcw, Layers } from "lucide-react";
 import type { Point } from "./guides";
 import type { Route } from "./domain";
 import { routeStopPoint, isJapanRailRoute } from "./map-locations";
+import {
+  travelModeLabels,
+  travelModes,
+  type LocationPrecision,
+} from "./map-paths";
 import { distanceMeters } from "./route-math";
 import {
   inferMode,
@@ -25,6 +30,7 @@ export type Pin = {
   number?: number;
   done?: boolean;
   city?: boolean;
+  accuracy?: LocationPrecision;
   matchLabel?: string;
   precision?: "address" | "street" | "area";
 };
@@ -54,6 +60,7 @@ export function StreetMap({
   focusRequest = 0,
   sequence = [],
   legs = [],
+  missingLegs = [],
   routeScope = "map",
   focusZoom = 14,
   choose,
@@ -63,6 +70,7 @@ export function StreetMap({
   focusRequest?: number;
   sequence?: Point[];
   legs?: RouteLeg[];
+  missingLegs?: { from: string; to: string; missing: string[] }[];
   routeScope?: string;
   focusZoom?: number;
   choose: (pin: Pin) => void;
@@ -295,7 +303,7 @@ export function StreetMap({
       const next = { ...previous };
       const key = routeScope + ":" + id;
       if (value === "auto") delete next[key];
-      else if (["walk", "drive", "rail", "boat"].includes(value))
+      else if (travelModes.includes(value as TravelMode))
         next[key] = value as TravelMode;
       try {
         localStorage.setItem("atlas-route-modes", JSON.stringify(next));
@@ -305,30 +313,36 @@ export function StreetMap({
   }
   const routedLegs = legs.map((leg) => ({
     ...leg,
-    mode: routeModes[routeScope + ":" + leg.id] || leg.mode,
+    mode:
+      leg.savedPath?.mode || routeModes[routeScope + ":" + leg.id] || leg.mode,
   }));
-  const routeResults = useNetworkRoutes(
+  const networkResults = useNetworkRoutes(
     routedLegs,
     routeEnabled && nearViewport && mode !== "offline",
     routeRetry,
   );
+  function resultFor(leg: RouteLeg) {
+    return leg.savedPath
+      ? { status: "ready" as const, points: leg.savedPath.points }
+      : networkResults[routeKey(leg)];
+  }
   const routeCount = routedLegs.filter(
-    (leg) => routeResults[routeKey(leg)]?.status === "ready",
+    (leg) => resultFor(leg)?.status === "ready",
   ).length;
   const roadRouted = routedLegs.some(
     (leg) =>
       (leg.mode === "walk" || leg.mode === "drive") &&
-      routeResults[routeKey(leg)]?.status === "ready",
+      resultFor(leg)?.status === "ready",
   );
   const pendingRoutes = routedLegs.some(
-    (leg) => routeResults[routeKey(leg)]?.status === "pending",
+    (leg) => resultFor(leg)?.status === "pending",
   );
   const pausedRoutes = routedLegs.some(
-    (leg) => routeResults[routeKey(leg)]?.status === "paused",
+    (leg) => resultFor(leg)?.status === "paused",
   );
   const sequenceKey = JSON.stringify(sequence);
   const routeSignature = JSON.stringify(
-    routedLegs.map((leg) => [routeKey(leg), routeResults[routeKey(leg)]]),
+    routedLegs.map((leg) => [leg.id, routeKey(leg), resultFor(leg)]),
   );
   useEffect(() => {
     const map = mapRef.current;
@@ -369,10 +383,21 @@ export function StreetMap({
       );
     }
     for (const leg of routedLegs) {
-      const result = routeResults[routeKey(leg)];
+      const result = resultFor(leg);
       if (result?.points?.length && result.status === "ready") {
         const points = result.points;
-        line(points, blue, leg.mode === "walk" ? "1 8" : undefined, true);
+        line(
+          points,
+          blue,
+          leg.mode === "walk"
+            ? "1 8"
+            : leg.mode === "boat"
+              ? "10 4"
+              : leg.mode === "cable"
+                ? "3 3"
+                : undefined,
+          true,
+        );
         if (distanceMeters(leg.from.point, points[0]) > 25)
           line([leg.from.point, points[0]], gray, "4 7");
         if (distanceMeters(leg.to.point, points.at(-1)!) > 25)
@@ -429,7 +454,10 @@ export function StreetMap({
           className:
             "geo-pin leaflet-pin" +
             (selected ? " selected" : "") +
-            (cluster ? " cluster" : ""),
+            (cluster ? " cluster" : "") +
+            (group.pins.some((p) => p.accuracy === "approximate" || p.city)
+              ? " approximate"
+              : ""),
           html: cluster
             ? String(group.pins.length) + "×"
             : pin.number !== undefined
@@ -565,7 +593,9 @@ export function StreetMap({
             <RotateCcw />
           </button>
         </div>
-        {!!routedLegs.length && (
+        {(!!routedLegs.length ||
+          !!missingLegs.length ||
+          pins.some((p) => p.accuracy === "approximate" || p.city)) && (
           <small className="geo-sequence-key">
             {routeCount > 0 && (
               <>
@@ -575,6 +605,16 @@ export function StreetMap({
             {routeCount < routedLegs.length && (
               <>
                 <span className="unrouted" /> Unresolved leg
+              </>
+            )}
+            {missingLegs.length > 0 && (
+              <span className="geo-missing-key">
+                {missingLegs.length} missing connections
+              </span>
+            )}
+            {pins.some((p) => p.accuracy === "approximate" || p.city) && (
+              <>
+                <span className="approximate-key" /> Approximate pin
               </>
             )}
           </small>
@@ -669,10 +709,14 @@ export function StreetMap({
           </small>
         )}
       </div>
-      {!!routedLegs.length && (
+      {(!!routedLegs.length || !!missingLegs.length) && (
         <details className="geo-route-details">
           <summary>
-            Route details · {routeCount}/{routedLegs.length} mapped
+            Route details · {routeCount}/
+            {routedLegs.length + missingLegs.length} mapped
+            {missingLegs.length > 0
+              ? " · " + missingLegs.length + " missing endpoints"
+              : ""}
             {pendingRoutes ? " · Calculating…" : ""}
           </summary>
           <label className="geo-auto-lookup">
@@ -701,7 +745,8 @@ export function StreetMap({
             >
               FOSSGIS routing
             </a>
-            . Rail traces use OpenStreetMap track geometry.{" "}
+            . Rail, ferry and cable car traces use mapped OpenStreetMap network
+            geometry.{" "}
             <a
               href="https://www.openstreetmap.org/fixthemap"
               target="_blank"
@@ -709,10 +754,10 @@ export function StreetMap({
             >
               Fix the map
             </a>
-            . Rail traces do not confirm train schedules or services.
+            . Network estimates do not confirm services, operators or schedules.
           </small>
           {routedLegs.map((leg, index) => {
-            const result = routeResults[routeKey(leg)];
+            const result = resultFor(leg);
             const inferred = legs[index].mode;
             return (
               <div className="geo-route-leg" key={leg.id}>
@@ -721,37 +766,57 @@ export function StreetMap({
                     {leg.from.title} → {leg.to.title}
                   </strong>
                   <small>
-                    {result?.status === "ready"
-                      ? leg.mode === "rail"
-                        ? "Rail network estimate"
-                        : "Mapped route"
-                      : result?.status === "pending"
-                        ? "Calculating…"
-                        : result?.status === "paused"
-                          ? "Lookup paused"
-                          : leg.mode === "boat"
-                            ? "Boat route unavailable"
-                            : "No network route found"}
+                    {leg.savedPath
+                      ? "Saved path · " + leg.savedPath.source
+                      : result?.status === "ready"
+                        ? ["rail", "boat", "cable"].includes(leg.mode)
+                          ? travelModeLabels[leg.mode] + " network estimate"
+                          : "Mapped route"
+                        : result?.status === "pending"
+                          ? "Calculating…"
+                          : result?.status === "paused"
+                            ? "Lookup paused"
+                            : leg.mode === "boat" || leg.mode === "cable"
+                              ? "No mapped " +
+                                travelModeLabels[leg.mode].toLowerCase() +
+                                " route found"
+                              : "No network route found"}
                   </small>
                 </div>
-                <select
-                  aria-label={
-                    "Travel mode from " + leg.from.title + " to " + leg.to.title
-                  }
-                  value={routeModes[routeScope + ":" + leg.id] || "auto"}
-                  onChange={(event) => setLegMode(leg.id, event.target.value)}
-                >
-                  <option value="auto">
-                    Auto ({inferred === "rail" ? "train" : inferred})
-                  </option>
-                  <option value="walk">Walk</option>
-                  <option value="drive">Drive</option>
-                  <option value="rail">Train</option>
-                  <option value="boat">Boat</option>
-                </select>
+                {!leg.savedPath && (
+                  <select
+                    aria-label={
+                      "Travel mode from " +
+                      leg.from.title +
+                      " to " +
+                      leg.to.title
+                    }
+                    value={routeModes[routeScope + ":" + leg.id] || "auto"}
+                    onChange={(event) => setLegMode(leg.id, event.target.value)}
+                  >
+                    <option value="auto">
+                      Auto ({travelModeLabels[inferred].toLowerCase()})
+                    </option>
+                    <option value="walk">Walk</option>
+                    <option value="drive">Drive</option>
+                    <option value="rail">Train</option>
+                    <option value="boat">Boat / ferry</option>
+                    <option value="cable">Cable car</option>
+                  </select>
+                )}
               </div>
             );
           })}
+          {missingLegs.map((gap, i) => (
+            <div className="geo-route-leg missing" key={i}>
+              <div>
+                <strong>
+                  {gap.from} → {gap.to}
+                </strong>
+                <small>Missing location: {gap.missing.join(", ")}</small>
+              </div>
+            </div>
+          ))}
           {pausedRoutes && routeEnabled && (
             <button
               type="button"

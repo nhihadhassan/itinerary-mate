@@ -17,7 +17,7 @@ test("authenticated isolation, grant, replay, stale edits and revocation", async
         await db.query("select atlas.sync($1,$2,$3) as r", [
           key(x),
           action,
-          JSON.stringify({ planningVersion: 2, ...args }),
+          JSON.stringify({ planningVersion: 3, ...args }),
         ])
       ).rows[0].r;
     // An account that has not been approved is refused.
@@ -75,6 +75,45 @@ test("authenticated isolation, grant, replay, stale edits and revocation", async
         }),
       ]),
       /Invalid idea details/,
+    );
+
+    const traced = {
+      ...body,
+      items: [{ ...idea, locationPrecision: "approximate" }],
+      mapPaths: [
+        {
+          fromId: "a",
+          toId: "b",
+          mode: "cable",
+          source: "Public map",
+          points: [
+            [-43.1669, -22.9557],
+            [-43.165, -22.9517],
+          ],
+        },
+      ],
+    };
+    await db.query("select atlas.validate_trip($1)", [JSON.stringify(traced)]);
+    await assert.rejects(
+      db.query("select atlas.validate_trip($1)", [
+        JSON.stringify({
+          ...traced,
+          mapPaths: [
+            {
+              ...traced.mapPaths[0],
+              points: [
+                [181, 0],
+                [0, 0],
+              ],
+            },
+          ],
+        }),
+      ]),
+      /Invalid path point/,
+    );
+    await assert.rejects(
+      sync("a", "save", { base: 1, snapshot, planningVersion: 2 }),
+      /Update Atlas/,
     );
 
     const flexible = {

@@ -1,14 +1,16 @@
 import { useEffect, useState } from "react";
 import type { Point } from "./guides";
+import type { SavedMapPath } from "./map-paths";
 import { distanceMeters } from "./route-math.ts";
 
-export type TravelMode = "walk" | "drive" | "rail" | "boat";
+export type TravelMode = "walk" | "drive" | "rail" | "boat" | "cable";
 export type RouteStop = { id: string; title: string; point?: Point };
 export type RouteLeg = {
   id: string;
   from: RouteStop & { point: Point };
   to: RouteStop & { point: Point };
   mode: TravelMode;
+  savedPath?: SavedMapPath;
 };
 export type RouteResult = {
   points?: Point[];
@@ -23,6 +25,11 @@ export function inferMode(
 ): TravelMode {
   if (estimate === "walk" || estimate === "drive" || estimate === "boat")
     return estimate;
+  if (
+    /\b(cable car|gondola|bondinho)\b/i.test(from.title) &&
+    /\b(summit|sunset|mountain|station|urca|sugarloaf)\b/i.test(to.title)
+  )
+    return "cable";
   if (/\b(ferry|boat)\b/i.test(from.title)) return "boat";
   if (
     /\b(rail|train|shinkansen|railway)\b/i.test(from.title) ||
@@ -224,7 +231,6 @@ async function calculateRoute(
   leg: RouteLeg,
   signal: AbortSignal,
 ): Promise<RouteResult> {
-  if (leg.mode === "boat") return { status: "unavailable" };
   const run = async (): Promise<RouteResult> => {
     const cached = await cachedRoute(leg);
     if (
@@ -237,16 +243,21 @@ async function calculateRoute(
     if (signal.aborted) throw signal.reason;
     const request = new AbortController();
     const cancel = () => request.abort();
-    const timeout = setTimeout(cancel, leg.mode === "rail" ? 30000 : 15000);
+    const timeout = setTimeout(
+      cancel,
+      ["rail", "boat", "cable"].includes(leg.mode) ? 30000 : 15000,
+    );
     signal.addEventListener("abort", cancel, { once: true });
     try {
       let result: RouteResult;
-      if (leg.mode === "rail") {
+      if (leg.mode === "rail" || leg.mode === "boat" || leg.mode === "cable") {
+        if (leg.mode !== "rail" && !reserveRoad()) return { status: "paused" };
         const { railRoute } = await import("./rail-routing");
         const points = await railRoute(
           leg.from.point,
           leg.to.point,
           request.signal,
+          leg.mode,
         );
         result = points
           ? { status: "ready", points }
@@ -305,10 +316,9 @@ export function useNetworkRoutes(
     const { signal } = controller;
     const unique = [
       ...new Map(
-        (JSON.parse(signature) as RouteLeg[]).map((leg) => [
-          routeKey(leg),
-          leg,
-        ]),
+        (JSON.parse(signature) as RouteLeg[])
+          .filter((leg) => !leg.savedPath)
+          .map((leg) => [routeKey(leg), leg]),
       ).values(),
     ];
     setResults({});
