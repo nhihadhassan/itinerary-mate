@@ -22,7 +22,7 @@ type LookupState = {
 };
 
 const endpoint = "https://photon.komoot.io/api/";
-const cacheKey = (key: string) => "atlas-geocode-v2:" + key;
+const cacheKey = (key: string) => "atlas-geocode-v3:" + key;
 const maxRequestsPerDay = 60;
 const minimumInterval = 1250;
 let nextRequestAt = 0;
@@ -165,6 +165,7 @@ export function selectGeocode(
     request.address.match(
       /^(?:rua|avenida|rue|via|calle)\b[^,]*?\s(\d+[a-z]?)\s*(?=,|$)/i,
     )?.[1];
+  const firstPart = request.address.split(",")[0].trim();
   let best: { score: number; match: GeocodeMatch } | undefined;
   for (const feature of payload.features) {
     const p = feature?.properties;
@@ -194,7 +195,11 @@ export function selectGeocode(
       request.address,
       p.street || (p.type === "street" ? p.name : undefined),
     );
-    const nameMatch = matchingName(request.address, p.name);
+    const nameMatch =
+      matchingName(request.address, p.name) ||
+      (p.osm_key === "aeroway" &&
+        typeof p.name === "string" &&
+        matchingName(p.name, firstPart));
     if (!streetMatch && !nameMatch) continue;
     // Explicit neighbourhoods must match when the service identifies one.
     const parts = request.address
@@ -222,8 +227,8 @@ export function selectGeocode(
             )
         : [];
     if (
+      number &&
       specified.length &&
-      (number || neighbourhoods.length > 0) &&
       !specified.some((part) => neighbourhoods.includes(part))
     )
       continue;
@@ -242,7 +247,14 @@ export function selectGeocode(
     // City names are often included in full street addresses. Do not accept
     // a city centre as a match for an unrecognised street or building.
     if (area) continue;
-    if (number && !numberMatch) continue;
+    // A verified street is a useful approximate pin even when the house number
+    // is absent from the provider. Never treat a different house as a match.
+    if (
+      number &&
+      !numberMatch &&
+      (p.housenumber || p.type !== "street" || !streetMatch)
+    )
+      continue;
     const precision =
       p.type === "street" || (!number && streetMatch && !nameMatch)
         ? "street"
@@ -260,6 +272,7 @@ export function selectGeocode(
     ].join(", ");
     const score =
       (numberMatch ? 4 : 0) +
+      (matchingName(firstPart, p.name) ? 3 : 0) +
       (nameMatch ? 2 : 0) +
       (streetMatch ? 1 : 0) +
       (precision === "address" ? 1 : 0);
@@ -271,11 +284,17 @@ export function selectGeocode(
 
 async function readCache(request: LookupRequest): Promise<Cached | undefined> {
   try {
-    const result = (await (await db).get("data", cacheKey(request.key))) as
+    const database = await db;
+    const result = (await database.get("data", cacheKey(request.key))) as
       Cached | undefined;
     // Keep successful matches available offline; retry unsuccessful searches after a day.
     if (result && (result.match || Date.now() - result.time < 86400000))
       return result;
+    const previous = (await database.get(
+      "data",
+      "atlas-geocode-v2:" + request.key,
+    )) as Cached | undefined;
+    if (previous?.match) return previous;
   } catch {}
 }
 

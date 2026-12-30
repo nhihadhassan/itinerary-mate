@@ -3,6 +3,7 @@ import { test, expect } from "@playwright/test";
 test("trip plan keeps a complete map and checklist accessible on every screen size", async ({
   page,
 }, testInfo) => {
+  test.setTimeout(60000);
   await page.addInitScript(() => {
     localStorage.setItem("atlas-automatic-addresses", "on");
     const fetchOriginal = window.fetch.bind(window);
@@ -25,16 +26,72 @@ test("trip plan keeps a complete map and checklist accessible on every screen si
         },
         geometry: { type: "Point", coordinates },
       });
-      return new Response(
-        JSON.stringify({
-          features: [
-            location("Tijuca", "4", [-43.23, -22.93]),
-            location("Ipanema", "5", [-43.21, -22.98]),
-            location("Ipanema", "4", [-43.2, -22.98]),
-          ],
-        }),
-        { headers: { "content-type": "application/json" } },
-      );
+      const query = new URL(url).searchParams.get("q") || "";
+      const point = (
+        properties: Record<string, string>,
+        coordinates: number[],
+      ) => ({
+        properties: {
+          city: "Rio de Janeiro",
+          country: "Brasil",
+          ...properties,
+        },
+        geometry: { type: "Point", coordinates },
+      });
+      const features = query.includes("Aeroporto")
+        ? [
+            point(
+              {
+                name: "RIOgaleão - Aeroporto Internacional Tom Jobim",
+                osm_key: "aeroway",
+                type: "house",
+                district: "Galeão",
+              },
+              [-43.2585631, -22.8112259],
+            ),
+          ]
+        : query.includes("Posto 9")
+          ? [
+              point(
+                {
+                  name: "Praia de Ipanema",
+                  district: "Ipanema",
+                  type: "other",
+                },
+                [-43.2021257, -22.9873109],
+              ),
+              point(
+                { name: "Posto 9", district: "Ipanema", type: "house" },
+                [-43.2041898, -22.9867653],
+              ),
+            ]
+          : query.includes("Rua Atlas Lodging")
+            ? [
+                point(
+                  {
+                    name: "Rua Atlas Lodging",
+                    district: "Tijuca",
+                    type: "street",
+                  },
+                  [-43.23, -22.93],
+                ),
+                point(
+                  {
+                    name: "Rua Atlas Lodging",
+                    district: "Ipanema",
+                    type: "street",
+                  },
+                  [-43.2, -22.982],
+                ),
+              ]
+            : [
+                location("Tijuca", "4", [-43.23, -22.93]),
+                location("Ipanema", "5", [-43.21, -22.98]),
+                location("Ipanema", "4", [-43.2, -22.98]),
+              ];
+      return new Response(JSON.stringify({ features }), {
+        headers: { "content-type": "application/json" },
+      });
     };
   });
   await page.route("**/overview-fixture", (route) =>
@@ -79,7 +136,7 @@ test("trip plan keeps a complete map and checklist accessible on every screen si
           id: "arrival",
           day: 2,
           title: "Arrive at GIG",
-          address: "-22.81,-43.25",
+          address: "Aeroporto Internacional Tom Jobim, Rio de Janeiro",
           time: "06:30",
           locked: true,
         },
@@ -88,6 +145,20 @@ test("trip plan keeps a complete map and checklist accessible on every screen si
           day: 2,
           title: "Ipanema Beach",
           address: "Rua Atlas Fixture 4, Ipanema, Rio de Janeiro, Brazil",
+          time: "",
+        },
+        {
+          id: "lodging",
+          day: 2,
+          title: "Hotel check-in",
+          address: "Rua Atlas Lodging 4, Ipanema, Rio de Janeiro, Brazil",
+          time: "15:00",
+        },
+        {
+          id: "posto",
+          day: 2,
+          title: "Posto 9",
+          address: "Posto 9, Praia de Ipanema, Rio de Janeiro",
           time: "",
         },
         {
@@ -131,7 +202,8 @@ test("trip plan keeps a complete map and checklist accessible on every screen si
     page.getByRole("button", { name: "Whole trip" }),
   ).toHaveAttribute("aria-pressed", "true");
   await expect(page.locator(".overview-map-caption")).toContainText(
-    "3 planned stops mapped",
+    "5 planned stops mapped",
+    { timeout: 20000 },
   );
   await expect(
     page.getByRole("button", { name: "Day 12", exact: true }),
@@ -149,7 +221,9 @@ test("trip plan keeps a complete map and checklist accessible on every screen si
   await page
     .getByText("Day settings & journey estimates", { exact: true })
     .click();
-  await expect(page.locator(".timing-origin")).toContainText("-22.81,-43.25");
+  await expect(page.locator(".timing-origin")).toContainText(
+    "Aeroporto Internacional Tom Jobim",
+  );
   await page
     .getByText("Day settings & journey estimates", { exact: true })
     .click();
@@ -169,6 +243,25 @@ test("trip plan keeps a complete map and checklist accessible on every screen si
   await expect(
     page.getByRole("link", { name: "Open directions to Ipanema Beach" }),
   ).toHaveAttribute("href", /-22.98%2C-43.2/);
+  await page
+    .getByRole("button", { name: "Show on map: Arrive at GIG" })
+    .click();
+  await expect(
+    page.getByRole("link", { name: "Open directions to Arrive at GIG" }),
+  ).toHaveAttribute("href", /-22.8112259%2C-43.2585631/);
+  await page.getByRole("button", { name: "Show on map: Posto 9" }).click();
+  await expect(
+    page.getByRole("link", { name: "Open directions to Posto 9" }),
+  ).toHaveAttribute("href", /-22.9867653%2C-43.2041898/);
+  await page
+    .getByRole("button", { name: "Show on map: Hotel check-in" })
+    .click();
+  await expect(page.locator(".geo-detail")).toContainText(
+    "Street-level estimate",
+  );
+  await expect(
+    page.getByRole("link", { name: "Open directions to Hotel check-in" }),
+  ).toHaveAttribute("href", /Rua%20Atlas%20Lodging%204/);
   await page.getByRole("link", { name: "Places", exact: true }).click();
   await page.getByRole("button", { name: /Saved places/ }).click();
   await expect(
