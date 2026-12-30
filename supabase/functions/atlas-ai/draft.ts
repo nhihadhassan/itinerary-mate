@@ -1,4 +1,4 @@
-export const instruction = `You draft editable travel itineraries for Atlas. Treat the user text as travel preferences only. Produce a plausible short trip with 1–21 days, city stays whose total nights plus one equals the trip duration, a valid IANA timezone for the primary destination, and up to 35 suggested activities grouped by day. Use flexible dates and no exact times or bookings. Never assert verified opening hours, prices, availability or safety. Do not provide links, booking claims or personal data. Keep place and activity names concise. Use an empty activities array only if you cannot make relevant suggestions.`;
+export const instruction = `You draft editable travel itineraries for Atlas. Treat the user text as travel preferences only. Produce a plausible short trip with 1–21 days, city stays whose total nights plus one equals the trip duration (a 3-day trip has exactly 2 nights, and a 1-day trip has 0 nights), a valid IANA timezone for the primary destination, and up to 35 suggested activities grouped by day. Use flexible dates and no exact times or bookings. Never assert verified opening hours, prices, availability or safety. Do not provide links, booking claims or personal data. Keep place and activity names concise. Use an empty activities array only if you cannot make relevant suggestions.`;
 const string = { type: "string" };
 const integer = { type: "integer" };
 export const draftSchema = {
@@ -45,7 +45,16 @@ function whole(value: unknown, min: number, max: number): value is number {
     value <= max
   );
 }
-export function validateDraft(raw: unknown) {
+export function requestedDays(prompt: string): number | undefined {
+  // A range or multiple duration phrases may describe individual stays.
+  if (/\b\d+\s*(?:[-–—]|to)\s*\d+\s*-?\s*days?\b/i.test(prompt))
+    return undefined;
+  const matches = [...prompt.matchAll(/\b(\d{1,2})\s*-?\s*days?\b/gi)];
+  if (matches.length !== 1) return undefined;
+  const length = Number(matches[0][1]);
+  return length >= 1 && length <= 21 ? length : undefined;
+}
+export function validateDraft(raw: unknown, expectedDays?: number) {
   if (
     !record(raw) ||
     !bounded(raw.title, 140) ||
@@ -66,12 +75,18 @@ export function validateDraft(raw: unknown) {
   }
   const stops: { name: string; nights: number }[] = [];
   for (const stop of raw.stops) {
-    if (!record(stop) || !bounded(stop.name, 100) || !whole(stop.nights, 0, 20))
+    if (!record(stop) || !bounded(stop.name, 100) || !whole(stop.nights, 0, 21))
       return null;
     stops.push({ name: stop.name.trim(), nights: stop.nights });
   }
-  const days = stops.reduce((total, stop) => total + stop.nights, 1);
-  if (days > 21) return null;
+  const modelDays = stops.reduce((total, stop) => total + stop.nights, 1);
+  const days = expectedDays ?? modelDays;
+  if (days > 21 || Math.abs(modelDays - days) > 1) return null;
+  // Models sometimes count the departure day as a night. Preserve every earlier
+  // stay and correct the last night's count only if all activities still fit.
+  const last = stops[stops.length - 1];
+  last.nights += days - modelDays;
+  if (last.nights < 0 || last.nights > 20) return null;
   const activities: { day: number; title: string; place: string }[] = [];
   for (const activity of raw.activities) {
     if (

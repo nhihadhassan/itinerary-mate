@@ -2,7 +2,10 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { PGlite } from "@electric-sql/pglite";
 import { readFile, readdir } from "node:fs/promises";
-import { validateDraft } from "../supabase/functions/atlas-ai/draft.ts";
+import {
+  validateDraft,
+  requestedDays,
+} from "../supabase/functions/atlas-ai/draft.ts";
 
 test("AI responses are constrained to valid editable travel drafts", () => {
   const valid = {
@@ -13,6 +16,24 @@ test("AI responses are constrained to valid editable travel drafts", () => {
     activities: [{ day: 3, title: "Visit Alfama", place: "Lisbon" }],
   };
   assert.deepEqual(validateDraft(valid), valid);
+  assert.equal(requestedDays("A flexible 3-day city break"), 3);
+  assert.equal(requestedDays("3 days in Lisbon, 2 days in Porto"), undefined);
+  assert.equal(requestedDays("3-5 days in Lisbon"), undefined);
+  assert.deepEqual(
+    validateDraft({ ...valid, stops: [{ name: "Lisbon", nights: 3 }] }, 3),
+    valid,
+  );
+  assert.equal(
+    validateDraft(
+      {
+        ...valid,
+        stops: [{ name: "Lisbon", nights: 3 }],
+        activities: [{ ...valid.activities[0], day: 4 }],
+      },
+      3,
+    ),
+    null,
+  );
   assert.equal(validateDraft({ ...valid, zone: "Not/AZone" }), null);
   assert.equal(
     validateDraft({
