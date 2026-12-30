@@ -259,3 +259,108 @@ test("authenticated isolation, grant, replay, stale edits and revocation", async
     await db.close();
   }
 });
+
+test("personal overview records are account scoped, revision checked and excluded from shared plans", async () => {
+  const db = new PGlite();
+  try {
+    await db.exec(
+      "create role authenticated;create role anon;create role service_role",
+    );
+    for (const name of (await readdir("supabase/migrations")).sort())
+      await db.exec(await readFile("supabase/migrations/" + name, "utf8"));
+    const call = async (actor, cmd, args = {}) =>
+      (
+        await db.query("select atlas.sync($1,$2,$3) as r", [
+          actor,
+          cmd,
+          JSON.stringify({ planningVersion: 3, ...args }),
+        ])
+      ).rows[0].r;
+    for (const actor of ["user_owner", "user_editor", "user_viewer"]) {
+      await db.query("insert into atlas.pilot values('atlas-clerk',$1)", [
+        actor,
+      ]);
+      await call(actor, "connect");
+    }
+    const tripId = crypto.randomUUID();
+    const details = {
+      currency: "CAD",
+      scope: "Personal",
+      budget: 200,
+      costs: [],
+      flights: [],
+      packing: [{ id: "a", name: "Shoes", packed: true }],
+      visas: [],
+      phrases: [],
+    };
+    assert.deepEqual(
+      await call("user_owner", "overview_save", { tripId, base: 0, details }),
+      { accepted: true, revision: 1 },
+    );
+    assert.deepEqual(await call("user_owner", "overview_read", { tripId }), {
+      revision: 1,
+      details,
+    });
+    const body = {
+      ...blank("Private details fixture", 3, "", "UTC"),
+      id: tripId,
+    };
+    await call("user_owner", "write", {
+      pid: tripId,
+      base: 0,
+      op: crypto.randomUUID(),
+      payload: body,
+    });
+    for (const role of ["editor", "viewer"]) {
+      const actor = "user_" + role;
+      const invite = await call("user_owner", "invite", {
+        pid: tripId,
+        payload: { subject: actor, role },
+      });
+      await call(actor, "accept", { pid: tripId, op: invite });
+      const shared = await call(actor, "list");
+      assert.equal(shared[0].permission, role);
+      assert.deepEqual(shared[0].body, body);
+      assert.deepEqual(await call(actor, "overview_read", { tripId }), {
+        revision: 0,
+        details: null,
+      });
+      await call(actor, "overview_save", {
+        tripId,
+        base: 0,
+        details: { ...details, budget: 20 },
+      });
+      assert.deepEqual(await call("user_owner", "overview_read", { tripId }), {
+        revision: 1,
+        details,
+      });
+    }
+    assert.deepEqual(
+      await call("user_owner", "overview_save", { tripId, base: 0, details }),
+      { accepted: false, revision: 1 },
+    );
+    await assert.rejects(
+      call("user_owner", "overview_save", {
+        tripId,
+        base: 1,
+        details: { ...details, budget: -1 },
+      }),
+      /Invalid amount/,
+    );
+    await assert.rejects(
+      call("user_unknown", "overview_read", { tripId }),
+      /Not enrolled/,
+    );
+    assert.deepEqual((await call("user_owner", "read")).snapshot, {
+      trips: [],
+      saved: [],
+    });
+    await db.exec("set role authenticated");
+    await assert.rejects(
+      db.query("select * from atlas.overview_private"),
+      /permission denied/,
+    );
+  } finally {
+    await db.close();
+  }
+});

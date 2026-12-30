@@ -1,3 +1,4 @@
+import { Overview, TripViewSwitch, useClock } from "./overview";
 import { JourneyEstimateForm } from "./journey-estimate";
 import { Fragment, lazy, Suspense, useEffect, useState } from "react";
 import {
@@ -76,6 +77,7 @@ function range(t: Trip) {
     : "Dates flexible";
 }
 export function Trips() {
+  const now = useClock();
   const { update: store, data: library, toast } = useAtlas();
   const [params, query] = useSearchParams();
   const demo = params.get("preview") === "1";
@@ -105,14 +107,14 @@ export function Trips() {
     );
   const list = (demo ? examples : data.trips).filter((t) => !t.deleted),
     up = list
-      .filter((t) => t.date && current(t) <= days(t))
-      .sort((a, b) => a.date.localeCompare(b.date));
+      .filter((t) => t.date && current(t,now) <= days(t))
+      .sort((a,b)=>Number(current(b,now)>0)-Number(current(a,now)>0)||a.date.localeCompare(b.date));
   const first = up[0],
     others =
       tab === "Recently deleted"
         ? data.trips.filter((t) => t.deleted)
         : list.filter((t) =>
-            tab === "Dreaming" ? !t.date : t.date && current(t) > days(t),
+            tab === "Dreaming" ? !t.date : t.date && current(t,now) > days(t),
           );
   useEffect(() => {
     if (tab === "Recently deleted" && !data.trips.some((t) => t.deleted))
@@ -134,27 +136,27 @@ export function Trips() {
             to={
               demo
                 ? "/routes/" + first.source
-                : "/trips/" + first.id + (current(first) > 0 ? "/today" : "")
+                : "/trips/" + first.id + (current(first,now) > 0 ? "/today" : "/overview")
             }
           >
             <Scene country={first.country} />
             <b>
-              {current(first) > 0
-                ? "Day " + current(first)
-                : current(first) === 0
+              {current(first,now) > 0
+                ? "Day " + current(first,now)
+                : current(first,now) === 0
                   ? "Tomorrow"
-                  : "In " + (1 - current(first)) + " days"}
+                  : "In " + (1 - current(first,now)) + " days"}
             </b>
             <h1 className={first.title.length > 24 ? "long" : ""}>
               {first.title}
             </h1>
             <strong>{range(first)}</strong>
             <span className="black">
-              Open plan <ArrowRight />
+              Open trip <ArrowRight />
             </span>
           </Link>
           {up.slice(1).map((t) => (
-            <Link className="row stop" to={"/trips/" + t.id} key={t.id}>
+            <Link className="row stop" to={"/trips/" + t.id + (current(t,now)>0 ? "/today" : "/overview")} key={t.id}>
               {t.title}
               <ArrowRight />
             </Link>
@@ -200,7 +202,7 @@ export function Trips() {
                 Restore {t.title}
               </button>
             ) : (
-              <Link to={demo ? "/routes/" + t.source : "/trips/" + t.id}>
+              <Link to={demo ? "/routes/" + t.source : "/trips/" + t.id + "/overview"}>
                 <div className="cover">
                   <Art country={t.country} />
                   {t.date && <div className="stamp">{t.country}</div>}
@@ -473,6 +475,7 @@ export function Plan() {
         )}
       </main>
     );
+  if(view === "overview") return <Overview key={t.id} trip={id==="sample"?{...t,id:"sample"}:t}/>;
   return <Planner key={t.id} trip={t} sample={id === "sample"} view={view} />;
 }
 function Planner({
@@ -497,7 +500,7 @@ function Planner({
       ),
     ),
     [edit, change] = useState<Entry>(),
-    [config, show] = useState(false),
+    [config, show] = useState(params.has("settings")),
     [settingsDate, setSettingsDate] = useState(trip.date),
     [undo, remember] = useState<{
       before: Trip;
@@ -692,6 +695,7 @@ function Planner({
           {sample && " · Demo"}
         </strong>
       </div>
+      {!map && !places && <TripViewSwitch base={base} selected="Plan"/>}
       <div
         className={
           "split planner " + (map ? "map-view" : active ? "" : "listmode")

@@ -5,6 +5,8 @@ import type { State } from "./store";
 export type Change = Partial<State> | ((latest: State) => Partial<State>);
 type Context = {
   data: State;
+  account: string;
+  personalCall?: (cmd: string, args?: object) => Promise<any>;
   update: (change: Change) => void;
   toast: (t: string) => void;
   status: string;
