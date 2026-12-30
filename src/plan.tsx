@@ -1106,6 +1106,7 @@ function Planner({
               trip={t}
               day={d}
               select={change}
+              saveTrip={save}
               initialFilter={sample ? "day" : "all"}
             />
           </Suspense>
@@ -1117,6 +1118,7 @@ function Planner({
                 trip={t}
                 day={d}
                 select={change}
+                saveTrip={save}
                 compact
                 initialFilter={active || sample ? "day" : "all"}
                 focusId={active ? next?.id : undefined}
@@ -1165,6 +1167,12 @@ function Planner({
                 ...edit,
                 title: String(f.get("title")).trim(),
                 address: String(f.get("address")),
+                locationPrecision:
+                  f.get("locationPrecision") === "approximate"
+                    ? "approximate"
+                    : f.get("locationPrecision") === "confirmed"
+                      ? "confirmed"
+                      : undefined,
                 day: Number(f.get("day")),
                 time: String(f.get("time")),
                 note: String(f.get("note")),
@@ -1211,6 +1219,19 @@ function Planner({
             <label>
               Address or link
               <input name="address" defaultValue={edit.address} />
+            </label>
+            <label>
+              Location accuracy
+              <select
+                name="locationPrecision"
+                defaultValue={edit.locationPrecision || "auto"}
+              >
+                <option value="auto">Automatic / unspecified</option>
+                <option value="approximate">
+                  Approximate area or access point
+                </option>
+                <option value="confirmed">Confirmed location</option>
+              </select>
             </label>
             <label>
               Day

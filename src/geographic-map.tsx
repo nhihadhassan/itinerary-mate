@@ -16,12 +16,15 @@ import {
 } from "./map-locations";
 import { StreetMap, type Pin } from "./street-map";
 import { lookupRequest, useMapGeocoding } from "./geocoding";
-import { inferMode, routeLegs } from "./network-routes";
+import { MapPathEditor } from "./map-path-editor";
+import { coarseCoordinates, pathMatchesLeg } from "./map-paths";
+import { inferMode, routeLegs, type RouteLeg } from "./network-routes";
 
 export function GeographicMap({
   trip,
   day,
   select,
+  saveTrip,
   compact = false,
   initialFilter = "all",
   focusId,
@@ -29,6 +32,7 @@ export function GeographicMap({
   trip: Trip;
   day?: number;
   select: (item: Entry) => void;
+  saveTrip?: (trip: Trip, label?: string) => void;
   compact?: boolean;
   initialFilter?: "all" | "day";
   focusId?: string;
@@ -118,6 +122,13 @@ export function GeographicMap({
               : {}),
             done: entry.done,
             city: location.city,
+            accuracy:
+              coarseCoordinates(entry.address) ||
+              location.city ||
+              match?.precision === "street" ||
+              match?.precision === "area"
+                ? "approximate"
+                : entry.locationPrecision,
             ...(match
               ? { matchLabel: match.label, precision: match.precision }
               : {}),
@@ -141,20 +152,22 @@ export function GeographicMap({
   });
   const routeStops =
     filter === "day"
-      ? entries.map((entry) => ({
-          id: entry.id,
-          title: entry.title,
-          point: pins.find(
-            (pin) =>
-              pin.id === entry.id && !pin.city && pin.precision !== "street",
-          )?.point,
-        }))
+      ? entries
+          .filter((entry) => entryKind(entry) !== "task")
+          .map((entry) => ({
+            id: entry.id,
+            title: entry.title,
+            point: pins.find(
+              (pin) =>
+                pin.id === entry.id && !pin.city && pin.precision !== "street",
+            )?.point,
+          }))
       : trip.stops.map((stop, i) => ({
           id: "stay-" + i,
           title: stop.name,
           point: routeStopPoint(trip, stop.name),
         }));
-  const legs = routeLegs(routeStops, (from, to) =>
+  const networkLegs = routeLegs(routeStops, (from, to) =>
     inferMode(
       from,
       to,
@@ -168,6 +181,42 @@ export function GeographicMap({
       )?.estimate.mode,
     ),
   );
+  const missingLegs = routeStops.slice(1).flatMap((to, i) => {
+    const from = routeStops[i];
+    return !from.point || !to.point
+      ? [
+          {
+            from: from.title,
+            to: to.title,
+            missing: [
+              !from.point ? from.title : "",
+              !to.point ? to.title : "",
+            ].filter(Boolean),
+          },
+        ]
+      : [];
+  });
+  const pathPins = pins.filter(
+    (pin) => !pin.city && pin.precision !== "street",
+  );
+  const savedLegs: RouteLeg[] = (trip.mapPaths || []).flatMap((path) => {
+    const from = pathPins.find((pin) => pin.id === path.fromId),
+      to = pathPins.find((pin) => pin.id === path.toId);
+    if (!from || !to) return [];
+    const leg: RouteLeg = {
+      id: from.id + "→" + to.id,
+      from,
+      to,
+      mode: path.mode,
+    };
+    return pathMatchesLeg(path, leg) ? [{ ...leg, savedPath: path }] : [];
+  });
+  const legs = [
+    ...networkLegs.filter(
+      (leg) => !savedLegs.some((saved) => saved.id === leg.id),
+    ),
+    ...savedLegs,
+  ];
   const shown = [...pins, ...cityPins];
   const selectedId = active || focusId || "";
   const chosen = shown.find((p) => p.id === selectedId);
@@ -229,11 +278,21 @@ export function GeographicMap({
                 })
           }
           legs={legs}
+          missingLegs={missingLegs}
           routeScope={trip.id + ":" + (filter === "day" ? "day-" + day : "all")}
           focusZoom={focusId ? 16 : 14}
           active={selectedId}
           focusRequest={focusRequest}
           choose={choose}
+        />
+      )}
+      {!compact && saveTrip && (
+        <MapPathEditor
+          key={filter + ":" + day + ":" + pathPins.map((p) => p.id).join(",")}
+          trip={trip}
+          pins={pathPins}
+          day={filter === "day" ? day || 1 : undefined}
+          save={saveTrip}
         />
       )}
       {!compact && (
@@ -307,6 +366,13 @@ export function GeographicMap({
           <div>
             <strong>{chosen.title}</strong>
             <small>{chosen.city ? "City-level marker" : chosen.address}</small>
+            {chosen.accuracy && (
+              <small className="geo-accuracy">
+                {chosen.accuracy === "approximate"
+                  ? "Approximate location"
+                  : "Confirmed location"}
+              </small>
+            )}
             {chosen.precision && (
               <small>
                 {chosen.precision === "street"
@@ -357,8 +423,8 @@ export function GeographicMap({
             {pins.length} {filter === "all" ? "planned " : ""}
             {pins.length === 1 ? "stop" : "stops"} mapped
           </span>
-          {pins.some((pin) => pin.precision === "street") && (
-            <small>Some pins are street-level estimates</small>
+          {pins.some((pin) => pin.accuracy === "approximate") && (
+            <small>Some pins are approximate</small>
           )}
           {pending > 0 ? (
             <small role="status">Locating {pending} more…</small>
@@ -379,7 +445,12 @@ export function GeographicMap({
               >
                 <b>{i + 1}</b>
                 {p.title}{" "}
-                {p.precision === "street" && <small>Street-level</small>}
+                {p.accuracy === "approximate" && (
+                  <small>
+                    {p.precision === "street" ? "Street-level" : "Approximate"}
+                  </small>
+                )}
+                {p.accuracy === "confirmed" && <small>Confirmed</small>}
                 {p.day !== undefined && (
                   <small>
                     {p.done ? "Completed" : p.day ? "Day " + p.day : "Saved"}

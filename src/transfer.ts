@@ -1,3 +1,4 @@
+import { validMapPoints, travelModes } from "./map-paths.ts";
 import {
   blank,
   cleanDate,
@@ -59,6 +60,7 @@ export function parseImport(raw: string): {
           "dayOrigins",
           "dayStarts",
           "journeyEstimates",
+          "mapPaths",
         ]) ||
         !id(t.id) ||
         ["sample", "new"].includes(t.id) ||
@@ -159,7 +161,10 @@ export function parseImport(raw: string): {
             "idea",
             "anchorId",
             "durationMinutes",
+            "locationPrecision",
           ]) ||
+          (i.locationPrecision !== undefined &&
+            !["approximate", "confirmed"].includes(i.locationPrecision)) ||
           (i.durationMinutes !== undefined &&
             (!Number.isInteger(i.durationMinutes) ||
               i.durationMinutes < 1 ||
@@ -209,6 +214,27 @@ export function parseImport(raw: string): {
             throw Error("Invalid idea details");
         }
       }
+      if (
+        t.mapPaths !== undefined &&
+        (!Array.isArray(t.mapPaths) ||
+          t.mapPaths.length > 100 ||
+          t.mapPaths.some(
+            (path: any) =>
+              !path ||
+              !known(path, ["fromId", "toId", "mode", "points", "source"]) ||
+              !id(path.fromId) ||
+              !id(path.toId) ||
+              path.fromId === path.toId ||
+              !travelModes.includes(path.mode) ||
+              !validMapPoints(path.points) ||
+              typeof path.source !== "string" ||
+              !path.source.trim() ||
+              path.source.length > 500,
+          ) ||
+          new Set(t.mapPaths.map((path: any) => path.fromId + "→" + path.toId))
+            .size !== t.mapPaths.length)
+      )
+        throw Error("Invalid saved map path");
       if (!unique(t.items)) throw Error("Duplicate stop IDs");
       if (
         t.sync !== undefined &&

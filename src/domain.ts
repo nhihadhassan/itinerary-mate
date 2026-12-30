@@ -1,3 +1,4 @@
+import type { LocationPrecision, SavedMapPath } from "./map-paths";
 export type Stop = {
   name: string;
   origin?: string;
@@ -22,6 +23,7 @@ export type Entry = {
   title: string;
   time: string;
   address: string;
+  locationPrecision?: LocationPrecision;
   done?: boolean;
   note?: string;
   locked?: boolean;
@@ -41,6 +43,7 @@ export type Route = {
 };
 export type Trip = Route & {
   date: string;
+  mapPaths?: SavedMapPath[];
   dayOrigins?: Record<number, string>;
   dayStarts?: Record<number, string>;
   journeyEstimates?: {

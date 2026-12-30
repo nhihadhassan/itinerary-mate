@@ -3,6 +3,7 @@ import { PbfReader } from "pbf";
 import type { Point } from "./guides";
 import { distanceMeters } from "./route-math.ts";
 
+type NetworkMode = "rail" | "boat" | "cable";
 type GridPoint = [number, number];
 type Tile = { z: number; x: number; y: number };
 const extent = 4096;
@@ -29,7 +30,15 @@ const length = (a: GridPoint, b: GridPoint) =>
 export function railCorridor(from: Point, to: Point, maxZoom = 12): Tile[] {
   const km = distanceMeters(from, to) / 1000;
   const startZoom =
-    km > 450 ? 8 : km > 180 ? 9 : km > 70 ? 10 : km > 25 ? 11 : 12;
+    km > 450
+      ? 8
+      : km > 180
+        ? 9
+        : km > 70
+          ? 10
+          : km > 25
+            ? 11
+            : Math.min(14, maxZoom);
   for (let z = Math.min(startZoom, maxZoom); z >= 7; z--) {
     const a = toGrid(from, z).map((n) => n / extent);
     const b = toGrid(to, z).map((n) => n / extent);
@@ -57,8 +66,8 @@ export function railCorridor(from: Point, to: Point, maxZoom = 12): Tile[] {
 
 let tileTemplate: string | undefined;
 const tileCache = new Map<string, GridPoint[][]>();
-async function railTile(tile: Tile, signal: AbortSignal) {
-  const key = [tile.z, tile.x, tile.y].join("/");
+async function railTile(tile: Tile, signal: AbortSignal, mode: NetworkMode) {
+  const key = [mode, tile.z, tile.x, tile.y].join("/");
   const cached = tileCache.get(key);
   if (cached) return cached;
   if (!tileTemplate) {
@@ -87,7 +96,19 @@ async function railTile(tile: Tile, signal: AbortSignal) {
   if (data) {
     for (let i = 0; i < data.length; i++) {
       const feature = data.feature(i);
-      if (feature.type !== 2 || feature.properties.class !== "rail") continue;
+      const kind = feature.properties.class;
+      if (
+        feature.type !== 2 ||
+        (mode === "rail"
+          ? kind !== "rail"
+          : mode === "boat"
+            ? kind !== "ferry"
+            : kind !== "aerialway" ||
+              !["cable_car", "gondola"].includes(
+                String(feature.properties.subclass),
+              ))
+      )
+        continue;
       for (const line of feature.loadGeometry()) {
         lines.push(
           line.map((p) => [
@@ -149,6 +170,7 @@ export function traceRail(
   from: Point,
   to: Point,
   zoom: number,
+  mode: NetworkMode = "rail",
 ): Point[] | undefined {
   const nodes: GridPoint[] = [];
   const edges: Edge[][] = [];
@@ -223,11 +245,16 @@ export function traceRail(
     const nearestMeters = candidates.length
       ? distanceMeters(fromGrid(candidates[0].point, zoom), targetPoint)
       : Infinity;
-    const snapLimit = Math.min(
-      12000,
-      Math.max(600, distanceMeters(from, to) * 0.15),
-      nearestMeters + Math.max(500, Math.min(2500, nearestMeters * 1.5)),
-    );
+    const snapLimit =
+      mode !== "rail"
+        ? mode === "cable"
+          ? 100
+          : 250
+        : Math.min(
+            12000,
+            Math.max(600, distanceMeters(from, to) * 0.15),
+            nearestMeters + Math.max(500, Math.min(2500, nearestMeters * 1.5)),
+          );
     const seen = new Set<string>();
     return candidates
       .filter((c) => {
@@ -305,8 +332,9 @@ export async function railRoute(
   from: Point,
   to: Point,
   signal: AbortSignal,
+  mode: NetworkMode = "rail",
 ): Promise<Point[] | undefined> {
-  const initial = railCorridor(from, to);
+  const initial = railCorridor(from, to, mode === "cable" ? 14 : 12);
   if (!initial.length) return;
   // Try the more detailed network first. A lower-scale tile can join a
   // railway whose geometry was clipped or split differently at the first zoom.
@@ -319,11 +347,11 @@ export async function railRoute(
     for (let i = 0; i < tiles.length; i += 3) {
       if (signal.aborted) throw signal.reason;
       const results = await Promise.all(
-        tiles.slice(i, i + 3).map((tile) => railTile(tile, signal)),
+        tiles.slice(i, i + 3).map((tile) => railTile(tile, signal, mode)),
       );
       for (const result of results) lines.push(...result);
     }
-    const path = traceRail(lines, from, to, tiles[0].z);
+    const path = traceRail(lines, from, to, tiles[0].z, mode);
     if (path) return path;
   }
 }
