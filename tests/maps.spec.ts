@@ -12,6 +12,8 @@ test("street map handles tile failure and keeps itinerary markers usable", async
   await page.goto("/trips/sample/map");
   const map = page.getByRole("region", { name: "Interactive trip map" });
   await expect(map).toBeVisible();
+  await page.getByRole("button", { name: "Map layers" }).click();
+  await page.getByRole("button", { name: "Street map", exact: true }).click();
   // WebKit can reuse valid cached tiles even when fresh requests are blocked.
   await expect
     .poll(
@@ -39,22 +41,47 @@ test("street map handles tile failure and keeps itinerary markers usable", async
   ).toBeVisible();
 });
 
-test("route preview opens geographic stops and returns to its diagram", async ({
+test("route preview uses illustrated maps with terrain, zoom, layers and dark mode", async ({
   page,
 }) => {
-  await page.route("https://tile.openstreetmap.org/**", (route) =>
-    route.abort(),
-  );
   await page.goto("/routes/japan-rail");
-  await page.getByRole("button", { name: "Street map", exact: true }).click();
   const map = page.getByRole("region", { name: "Interactive trip map" });
   await expect(map).toBeVisible();
+  const canvas = page.locator(".geo-canvas");
+  await expect(canvas).toHaveAttribute("data-map-mode", "illustrated");
+  await expect(map.locator(".leaflet-marker-icon").first()).toBeVisible();
+  // Route overlays must have real viewport geometry, not inherit icon sizing.
+  await expect
+    .poll(async () =>
+      map
+        .locator(".atlas-sequence-line")
+        .evaluate((path) => path.getBoundingClientRect().width),
+    )
+    .toBeGreaterThan(80);
+  const initialZoom = Number(await canvas.getAttribute("data-map-zoom"));
+  await page.getByRole("button", { name: "Zoom in", exact: true }).click();
+  await expect(canvas).toHaveAttribute(
+    "data-map-zoom",
+    String(initialZoom + 1),
+  );
+  await page.getByRole("button", { name: "Dark mode", exact: true }).click();
+  await expect(canvas).toHaveAttribute("data-map-theme", "dark");
+  await expect(canvas).toHaveAttribute(
+    "data-map-zoom",
+    String(initialZoom + 1),
+  );
+  await page.getByRole("button", { name: "Map layers" }).click();
+  await page
+    .getByRole("button", { name: "Offline overview", exact: true })
+    .first()
+    .click();
+  await expect(canvas).toHaveAttribute("data-map-mode", "offline");
   await expect(map.locator(".leaflet-marker-icon").first()).toBeVisible();
   await page
     .getByRole("button", { name: "Route diagram", exact: true })
     .click();
   await expect(
-    page.getByRole("button", { name: "Street map", exact: true }),
+    page.getByRole("button", { name: "Illustrated map", exact: true }),
   ).toBeVisible();
 });
 
@@ -154,4 +181,33 @@ test("saved addresses are located automatically and reused without a new lookup"
   await expect(page.locator(".geo-detail")).toContainText("City-level marker");
   await expect(page.locator(".geo-detail")).not.toContainText("Address match");
   expect(await requests()).toEqual([address]);
+});
+
+test("unsupported graphics use the street fallback and offline map", async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    const context = HTMLCanvasElement.prototype.getContext;
+    HTMLCanvasElement.prototype.getContext = function (
+      type: string,
+      options?: unknown,
+    ) {
+      if (type === "webgl2") return null;
+      return Reflect.apply(context, this, [type, options]);
+    } as typeof context;
+  });
+  await page.goto("/routes/japan-rail");
+  const canvas = page.locator(".geo-canvas");
+  await expect(canvas).toHaveAttribute("data-map-mode", "street");
+  await expect(
+    page.getByText(
+      "Illustrated terrain is unavailable. Showing the street map.",
+    ),
+  ).toBeVisible();
+  await page
+    .getByRole("button", { name: "Offline overview", exact: true })
+    .click();
+  await expect(canvas).toHaveAttribute("data-map-mode", "offline");
+  await expect(canvas.locator(".leaflet-marker-icon").first()).toBeVisible();
+  await expect(canvas.locator(".atlas-sequence-line")).toBeVisible();
 });

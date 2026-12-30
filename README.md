@@ -32,7 +32,7 @@ Production is [atlas.nhihadhassan.ca](https://atlas.nhihadhassan.ca). Its only a
 
 Run node scripts/production-smoke.mjs with Playwright installed to check the anonymous HTTPS trip route, Clerk email form and signup link in fresh desktop Chromium and phone WebKit contexts. It does not sign in or send mail.
 
-Trip Map uses Leaflet and OpenStreetMap street tiles with an offline Natural Earth overview and local itinerary markers. The street layer requests tiles only while the map is open. The offline overview requires no tile requests. The map automatically looks up saved addresses using Photon (OpenStreetMap data); matches are cached locally, and uncertain results remain available through the external map search. The map has a local switch to disable new automatic searches. No Mapbox, R2 or model key is required. The DB reservation function is deployed with all optional meters disabled. Do not enable paid endpoints without the [cost checks](docs/atlas/COSTS.md).
+Trip Map uses Leaflet with a custom MapLibre/OpenFreeMap illustrated day and night basemap, Mapzen elevation shading and locally generated contours. OpenStreetMap street tiles and an offline Natural Earth overview provide alternative layers. The street layer requests tiles only while the map is open. The offline overview requires no tile requests. The map automatically looks up saved addresses using Photon (OpenStreetMap data); matches are cached locally, and uncertain results remain available through the external map search. The map has a local switch to disable new automatic searches. No Mapbox, R2 or model key is required. The DB reservation function is deployed with all optional meters disabled. Do not enable paid endpoints without the [cost checks](docs/atlas/COSTS.md).
 
 ## Assets
 
