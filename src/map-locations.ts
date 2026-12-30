@@ -99,6 +99,24 @@ export function entryLocation(
       if (point) return { point, city: false };
     }
   } catch {}
+  // Public airport reference point from OpenStreetMap via Photon. A named
+  // airport is often returned under a different language or operator name.
+  // This point identifies the airport grounds, not a particular terminal.
+  if (normalize(trip.country) === "brazil") {
+    const address = normalize(entry.address).split(",")[0].trim();
+    if (
+      [
+        "aeroporto internacional tom jobim",
+        "rio galeao - aeroporto internacional tom jobim",
+        "riogaleao - aeroporto internacional tom jobim",
+        "aeroporto internacional do galeao",
+        "galeao international airport",
+        "rio de janeiro galeao international airport",
+        "gig",
+      ].includes(address)
+    )
+      return { point: [-43.2585631, -22.8112259], city: false };
+  }
   // Curated regional landmarks for the sample route, using approximate
   // OpenStreetMap coordinates checked through Photon (December 2026).
   if (normalize(trip.country) === "peru") {
