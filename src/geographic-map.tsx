@@ -1,8 +1,9 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { MapPin, ArrowUpRight } from "lucide-react";
 import { type Trip, type Entry, ordered, days, dayList } from "./domain";
 import { cityPoint, entryLocation } from "./map-locations";
 import { StreetMap, type Pin } from "./street-map";
+import { lookupRequest, useMapGeocoding } from "./geocoding";
 
 export function GeographicMap({
   trip,
@@ -16,17 +17,60 @@ export function GeographicMap({
   const [filter, setFilter] = useState<"all" | "day">("all");
   const [active, setActive] = useState("");
   const [focusRequest, requestFocus] = useState(0);
-  const entries =
-    filter === "day"
-      ? ordered(trip, day || 1)
-      : [
-          ...Array.from({ length: days(trip) }, (_, i) =>
-            ordered(trip, i + 1),
-          ).flat(),
-          ...ordered(trip, 0),
-        ];
+  const [automatic, setAutomatic] = useState(() => {
+    try {
+      return localStorage.getItem("atlas-automatic-addresses") !== "off";
+    } catch {
+      return true;
+    }
+  });
+  const [retry, setRetry] = useState(0);
+  const entries = useMemo(
+    () =>
+      filter === "day"
+        ? ordered(trip, day || 1)
+        : [
+            ...Array.from({ length: days(trip) }, (_, i) =>
+              ordered(trip, i + 1),
+            ).flat(),
+            ...ordered(trip, 0),
+          ],
+    [trip, day, filter],
+  );
+  const requests = useMemo(
+    () =>
+      entries.map((entry) => ({
+        id: entry.id,
+        request: lookupRequest(entry, trip),
+      })),
+    [entries, trip],
+  );
+  const geocoded = useMapGeocoding(
+    requests.flatMap(({ request }) => (request ? [request] : [])),
+    automatic,
+    retry,
+  );
+  const lookupById = new Map(
+    requests.map(({ id, request }) => [
+      id,
+      request ? geocoded[request.key] : undefined,
+    ]),
+  );
+  const pending = requests.filter(
+    ({ request }) =>
+      request &&
+      automatic &&
+      (!geocoded[request.key] || geocoded[request.key].status === "pending"),
+  ).length;
+  const unavailable = requests.some(
+    ({ request }) => request && geocoded[request.key]?.status === "unavailable",
+  );
+  const paused = requests.some(
+    ({ request }) => request && geocoded[request.key]?.status === "paused",
+  );
   const pins: Pin[] = entries.flatMap((entry) => {
-    const location = entryLocation(entry, trip);
+    const match = lookupById.get(entry.id)?.match;
+    const location = match || entryLocation(entry, trip);
     return location
       ? [
           {
@@ -37,6 +81,9 @@ export function GeographicMap({
             day: entry.day,
             done: entry.done,
             city: location.city,
+            ...(match
+              ? { matchLabel: match.label, precision: match.precision }
+              : {}),
           },
         ]
       : [];
@@ -59,7 +106,7 @@ export function GeographicMap({
     return (
       "https://www.google.com/maps/search/?api=1&query=" +
       encodeURIComponent(
-        p.city
+        p.city || p.precision === "street"
           ? [p.address || p.title, trip.country].join(", ")
           : [p.point[1], p.point[0]].join(","),
       )
@@ -102,12 +149,75 @@ export function GeographicMap({
         focusRequest={focusRequest}
         choose={choose}
       />
+      <div className="geo-lookup-options">
+        <label className="geo-auto-lookup">
+          <input
+            type="checkbox"
+            checked={automatic}
+            onChange={(event) => {
+              const enabled = event.target.checked;
+              setAutomatic(enabled);
+              try {
+                localStorage.setItem(
+                  "atlas-automatic-addresses",
+                  enabled ? "on" : "off",
+                );
+              } catch {}
+            }}
+          />
+          Automatically locate addresses
+        </label>
+        <small>
+          Saved addresses and destination context are sent to{" "}
+          <a href="https://photon.komoot.io/" target="_blank" rel="noreferrer">
+            Photon
+          </a>{" "}
+          and{" "}
+          <a
+            href="https://www.openstreetmap.org/copyright"
+            target="_blank"
+            rel="noreferrer"
+          >
+            OpenStreetMap data
+          </a>
+          . Matches are saved on this device.
+        </small>
+        {pending > 0 && (
+          <small role="status">
+            Locating {pending} {pending === 1 ? "address" : "addresses"}…
+          </small>
+        )}
+        {automatic && unavailable && (
+          <div className="geo-lookup-retry">
+            <small role="status">
+              Address lookup is temporarily unavailable. Try again in a minute.
+            </small>
+            <button className="outline" onClick={() => setRetry((n) => n + 1)}>
+              Retry lookup
+            </button>
+          </div>
+        )}
+        {automatic && paused && (
+          <small>
+            Address lookup is paused while offline or after the daily lookup
+            allowance.
+          </small>
+        )}
+      </div>
       {chosen && (
         <div className="geo-detail">
           <MapPin />
           <div>
             <strong>{chosen.title}</strong>
             <small>{chosen.city ? "City-level marker" : chosen.address}</small>
+            {chosen.precision && (
+              <small>
+                {chosen.precision === "street"
+                  ? "Street-level estimate"
+                  : "Address match"}{" "}
+                · {chosen.matchLabel}
+              </small>
+            )}
             {chosen.day !== undefined && (
               <small>
                 {chosen.done
@@ -140,8 +250,8 @@ export function GeographicMap({
       )}
       {!shown.length && (
         <p>
-          No known coordinates yet. Add a city or latitude, longitude to a
-          place.
+          No matching locations yet. Add a complete address or place name to a
+          stop.
         </p>
       )}
       <div className="geo-list">
@@ -155,6 +265,7 @@ export function GeographicMap({
             >
               <b>{i + 1}</b>
               {p.title}{" "}
+              {p.precision === "street" && <small>Street-level</small>}
               {p.day !== undefined && (
                 <small>
                   {p.done ? "Completed" : p.day ? "Day " + p.day : "Saved"}
@@ -178,6 +289,12 @@ export function GeographicMap({
               <div className="geo-row" key={i.id}>
                 <button type="button" onClick={() => select(i)}>
                   {i.title}
+                  {lookupById.get(i.id)?.status === "pending" && (
+                    <small>Locating…</small>
+                  )}
+                  {lookupById.get(i.id)?.status === "unmatched" && (
+                    <small>No match</small>
+                  )}
                 </button>
                 <a
                   href={

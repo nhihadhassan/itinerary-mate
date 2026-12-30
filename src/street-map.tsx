@@ -15,6 +15,8 @@ export type Pin = {
   day?: number;
   done?: boolean;
   city?: boolean;
+  matchLabel?: string;
+  precision?: "address" | "street" | "area";
 };
 
 const latLng = ([lon, lat]: Point): L.LatLngExpression => [lat, lon];

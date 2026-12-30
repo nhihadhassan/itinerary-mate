@@ -67,7 +67,12 @@ export function entryLocation(
     }
   } catch {}
   const known = experienceFor(entry);
-  if (known?.point) return { point: known.point, city: false };
+  if (
+    known?.point &&
+    (!entry.address.trim() ||
+      normalize(entry.address) === normalize(known.address))
+  )
+    return { point: known.point, city: false };
   if (!entry.address.trim()) {
     const stay = dayList(trip)[entry.day - 1];
     const matches = guides
