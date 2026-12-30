@@ -42,7 +42,7 @@ test("trip plan keeps a complete map and checklist accessible on every screen si
         ? [
             point(
               {
-                name: "RIOgaleão - Aeroporto Internacional Tom Jobim",
+                name: "RIOgaleão - Aeroporto Internacional Atlas Fixture",
                 osm_key: "aeroway",
                 type: "house",
                 district: "Galeão",
@@ -141,6 +141,13 @@ test("trip plan keeps a complete map and checklist accessible on every screen si
           locked: true,
         },
         {
+          id: "airport-alias",
+          day: 1,
+          title: "Airport fixture",
+          address: "Aeroporto Internacional Atlas Fixture, Rio de Janeiro",
+          time: "",
+        },
+        {
           id: "beach",
           day: 2,
           title: "Ipanema Beach",
@@ -202,7 +209,7 @@ test("trip plan keeps a complete map and checklist accessible on every screen si
     page.getByRole("button", { name: "Whole trip" }),
   ).toHaveAttribute("aria-pressed", "true");
   await expect(page.locator(".overview-map-caption")).toContainText(
-    "5 planned stops mapped",
+    "6 planned stops mapped",
     { timeout: 20000 },
   );
   await expect(
