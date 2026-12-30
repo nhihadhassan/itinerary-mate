@@ -12,6 +12,17 @@ export default defineConfig({
   use: {
     baseURL: "http://127.0.0.1:5318",
     contextOptions: { reducedMotion: "reduce" },
+    // Ordinary UI tests use the offline route geometry; routing has its own
+    // deterministic fixtures. Avoid querying the public route providers in tests.
+    storageState: {
+      cookies: [],
+      origins: [
+        {
+          origin: "http://127.0.0.1:5318",
+          localStorage: [{ name: "atlas-network-routes", value: "off" }],
+        },
+      ],
+    },
     screenshot: "only-on-failure",
   },
   projects: [

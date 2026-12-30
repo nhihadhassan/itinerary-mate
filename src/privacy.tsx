@@ -100,6 +100,13 @@ export function Privacy() {
           map to stop new searches.
         </li>
         <li>
+          Network route calculation sends the endpoints of walking and driving
+          legs to the FOSSGIS OpenStreetMap routing service. It logs route
+          requests. Rail traces use OpenFreeMap tiles on your device. Geometry
+          is cached locally. Open Route details to turn off new automatic route
+          calculations.
+        </li>
+        <li>
           If you open a stop’s map link, its address is sent to Google Maps or
           the site you linked.
         </li>

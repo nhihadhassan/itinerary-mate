@@ -1,9 +1,15 @@
 import { useMemo, useState } from "react";
 import { MapPin, ArrowUpRight } from "lucide-react";
 import { type Trip, type Entry, ordered, days, dayList } from "./domain";
-import { cityPoint, entryLocation } from "./map-locations";
+import {
+  cityPoint,
+  entryLocation,
+  routeStopPoint,
+  isJapanRailRoute,
+} from "./map-locations";
 import { StreetMap, type Pin } from "./street-map";
 import { lookupRequest, useMapGeocoding } from "./geocoding";
+import { inferMode, routeLegs } from "./network-routes";
 
 export function GeographicMap({
   trip,
@@ -101,11 +107,40 @@ export function GeographicMap({
       : trip.stops.map((s) => s.name);
   const cityPins: Pin[] = [...new Set(stays)].flatMap((name) => {
     if (!name) return [];
-    const point = cityPoint(name, trip.country);
+    const point =
+      filter === "all"
+        ? routeStopPoint(trip, name)
+        : cityPoint(name, trip.country);
     return point
       ? [{ id: "city-" + name, title: name, point, address: name, city: true }]
       : [];
   });
+  const routeStops =
+    filter === "day"
+      ? entries.map((entry) => ({
+          id: entry.id,
+          title: entry.title,
+          point: pins.find((pin) => pin.id === entry.id)?.point,
+        }))
+      : trip.stops.map((stop, i) => ({
+          id: "stay-" + i,
+          title: stop.name,
+          point: routeStopPoint(trip, stop.name),
+        }));
+  const legs = routeLegs(routeStops, (from, to) =>
+    inferMode(
+      from,
+      to,
+      filter === "all"
+        ? isJapanRailRoute(trip)
+          ? "by train"
+          : trip.title
+        : "",
+      trip.journeyEstimates?.find(
+        (item) => item.from === from.title && item.to === to.title,
+      )?.estimate.mode,
+    ),
+  );
   const shown = [...pins, ...cityPins];
   const selectedId = active || focusId || "";
   const chosen = shown.find((p) => p.id === selectedId);
@@ -164,10 +199,12 @@ export function GeographicMap({
             filter === "day"
               ? pins.map((pin) => pin.point)
               : trip.stops.flatMap((stop) => {
-                  const point = cityPoint(stop.name, trip.country);
+                  const point = routeStopPoint(trip, stop.name);
                   return point ? [point] : [];
                 })
           }
+          legs={legs}
+          routeScope={trip.id + ":" + (filter === "day" ? "day-" + day : "all")}
           focusZoom={focusId ? 16 : 14}
           active={selectedId}
           focusRequest={focusRequest}

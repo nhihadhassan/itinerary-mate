@@ -4,7 +4,16 @@ import "leaflet/dist/leaflet.css";
 import { Minus, Plus, RotateCcw, Layers } from "lucide-react";
 import type { Point } from "./guides";
 import type { Route } from "./domain";
-import { cityPoint } from "./map-locations";
+import { routeStopPoint, isJapanRailRoute } from "./map-locations";
+import { distanceMeters } from "./route-math";
+import {
+  inferMode,
+  routeLegs,
+  routeKey,
+  useNetworkRoutes,
+  type RouteLeg,
+  type TravelMode,
+} from "./network-routes";
 import land from "./land.json";
 
 export type Pin = {
@@ -44,6 +53,8 @@ export function StreetMap({
   active,
   focusRequest = 0,
   sequence = [],
+  legs = [],
+  routeScope = "map",
   focusZoom = 14,
   choose,
 }: {
@@ -51,6 +62,8 @@ export function StreetMap({
   active: string;
   focusRequest?: number;
   sequence?: Point[];
+  legs?: RouteLeg[];
+  routeScope?: string;
   focusZoom?: number;
   choose: (pin: Pin) => void;
 }) {
@@ -260,37 +273,119 @@ export function StreetMap({
     };
   }, [dark]);
 
+  const [routeModes, setRouteModes] = useState<Record<string, TravelMode>>(
+    () => {
+      try {
+        return JSON.parse(localStorage.getItem("atlas-route-modes") || "{}");
+      } catch {
+        return {};
+      }
+    },
+  );
+  const [routeEnabled, setRouteEnabled] = useState(() => {
+    try {
+      return localStorage.getItem("atlas-network-routes") !== "off";
+    } catch {
+      return true;
+    }
+  });
+  const [routeRetry, retryRoutes] = useState(0);
+  function setLegMode(id: string, value: string) {
+    setRouteModes((previous) => {
+      const next = { ...previous };
+      const key = routeScope + ":" + id;
+      if (value === "auto") delete next[key];
+      else if (["walk", "drive", "rail", "boat"].includes(value))
+        next[key] = value as TravelMode;
+      try {
+        localStorage.setItem("atlas-route-modes", JSON.stringify(next));
+      } catch {}
+      return next;
+    });
+  }
+  const routedLegs = legs.map((leg) => ({
+    ...leg,
+    mode: routeModes[routeScope + ":" + leg.id] || leg.mode,
+  }));
+  const routeResults = useNetworkRoutes(
+    routedLegs,
+    routeEnabled && nearViewport && mode !== "offline",
+    routeRetry,
+  );
+  const routeCount = routedLegs.filter(
+    (leg) => routeResults[routeKey(leg)]?.status === "ready",
+  ).length;
+  const roadRouted = routedLegs.some(
+    (leg) =>
+      (leg.mode === "walk" || leg.mode === "drive") &&
+      routeResults[routeKey(leg)]?.status === "ready",
+  );
+  const pendingRoutes = routedLegs.some(
+    (leg) => routeResults[routeKey(leg)]?.status === "pending",
+  );
+  const pausedRoutes = routedLegs.some(
+    (leg) => routeResults[routeKey(leg)]?.status === "paused",
+  );
   const sequenceKey = JSON.stringify(sequence);
+  const routeSignature = JSON.stringify(
+    routedLegs.map((leg) => [routeKey(leg), routeResults[routeKey(leg)]]),
+  );
   useEffect(() => {
     const map = mapRef.current;
-    if (!map || !ready || sequence.length < 2) return;
+    if (!map || !ready || !routedLegs.length) return;
     const pane = map.getPane("routePane") || map.createPane("routePane");
     pane.style.zIndex = "500";
-    const points = sequence.map(latLng);
-    const layer = L.layerGroup([
-      L.polyline(points, {
-        pane: "routePane",
-        color: dark ? "#111d32" : "#fffcf0",
-        weight: 8,
-        opacity: 0.94,
-        interactive: false,
-      }),
-      L.polyline(points, {
-        pane: "routePane",
-        color: dark ? "#787dff" : "#202bff",
-        weight: 4,
-        dashArray: "5 7",
-        lineCap: "round",
-        lineJoin: "round",
-        opacity: 1,
-        interactive: false,
-        className: "atlas-sequence-line",
-      }),
-    ]).addTo(map);
+    const layers: L.Layer[] = [];
+    const blue = dark ? "#8d92ff" : "#202bff";
+    const gray = dark ? "#8a9aa6" : "#89949b";
+    function line(
+      points: Point[],
+      color: string,
+      dashed?: string,
+      routed = false,
+    ) {
+      if (points.length < 2) return;
+      layers.push(
+        L.polyline(points.map(latLng), {
+          pane: "routePane",
+          color: dark ? "#111d32" : "#fffcf0",
+          weight: routed ? 9 : 6,
+          opacity: 0.95,
+          interactive: false,
+        }),
+        L.polyline(points.map(latLng), {
+          pane: "routePane",
+          color,
+          weight: routed ? 5 : 3,
+          dashArray: dashed,
+          lineCap: "round",
+          lineJoin: "round",
+          opacity: routed ? 1 : 0.85,
+          interactive: false,
+          className: routed
+            ? "atlas-sequence-line atlas-routed-line"
+            : "atlas-sequence-line atlas-unrouted-line",
+        }),
+      );
+    }
+    for (const leg of routedLegs) {
+      const result = routeResults[routeKey(leg)];
+      if (result?.points?.length && result.status === "ready") {
+        const points = result.points;
+        line(points, blue, leg.mode === "walk" ? "1 8" : undefined, true);
+        if (distanceMeters(leg.from.point, points[0]) > 25)
+          line([leg.from.point, points[0]], gray, "4 7");
+        if (distanceMeters(leg.to.point, points.at(-1)!) > 25)
+          line([points.at(-1)!, leg.to.point], gray, "4 7");
+      } else {
+        line([leg.from.point, leg.to.point], gray, "5 7");
+      }
+    }
+    const layer = L.layerGroup(layers).addTo(map);
     return () => {
       layer.remove();
     };
-  }, [sequenceKey, ready, dark]);
+  }, [routeSignature, ready, dark]);
 
   useEffect(() => {
     const map = mapRef.current;
@@ -444,9 +539,18 @@ export function StreetMap({
             <RotateCcw />
           </button>
         </div>
-        {sequence.length > 1 && (
+        {!!routedLegs.length && (
           <small className="geo-sequence-key">
-            <span /> Stop sequence
+            {routeCount > 0 && (
+              <>
+                <span className="routed" /> Mapped route
+              </>
+            )}
+            {routeCount < routedLegs.length && (
+              <>
+                <span className="unrouted" /> Unresolved leg
+              </>
+            )}
           </small>
         )}
         <small className="geo-credit">
@@ -491,6 +595,27 @@ export function StreetMap({
               </a>
             </>
           )}
+          {roadRouted && (
+            <>
+              {" "}
+              ·{" "}
+              <a
+                href="https://routing.openstreetmap.de/about.html"
+                target="_blank"
+                rel="noreferrer"
+              >
+                FOSSGIS/OSRM
+              </a>{" "}
+              ·{" "}
+              <a
+                href="https://www.openstreetmap.org/fixthemap"
+                target="_blank"
+                rel="noreferrer"
+              >
+                Fix map
+              </a>
+            </>
+          )}
         </small>
       </div>
       <div className="geo-map-options">
@@ -518,6 +643,100 @@ export function StreetMap({
           </small>
         )}
       </div>
+      {!!routedLegs.length && (
+        <details className="geo-route-details">
+          <summary>
+            Route details · {routeCount}/{routedLegs.length} mapped
+            {pendingRoutes ? " · Calculating…" : ""}
+          </summary>
+          <label className="geo-auto-lookup">
+            <input
+              type="checkbox"
+              checked={routeEnabled}
+              onChange={(event) => {
+                const enabled = event.target.checked;
+                setRouteEnabled(enabled);
+                try {
+                  localStorage.setItem(
+                    "atlas-network-routes",
+                    enabled ? "on" : "off",
+                  );
+                } catch {}
+              }}
+            />
+            Automatically calculate routes
+          </label>
+          <small>
+            Road and walking requests use{" "}
+            <a
+              href="https://routing.openstreetmap.de/about.html"
+              target="_blank"
+              rel="noreferrer"
+            >
+              FOSSGIS routing
+            </a>
+            . Rail traces use OpenStreetMap track geometry.{" "}
+            <a
+              href="https://www.openstreetmap.org/fixthemap"
+              target="_blank"
+              rel="noreferrer"
+            >
+              Fix the map
+            </a>
+            . Rail traces do not confirm train schedules or services.
+          </small>
+          {routedLegs.map((leg, index) => {
+            const result = routeResults[routeKey(leg)];
+            const inferred = legs[index].mode;
+            return (
+              <div className="geo-route-leg" key={leg.id}>
+                <div>
+                  <strong>
+                    {leg.from.title} → {leg.to.title}
+                  </strong>
+                  <small>
+                    {result?.status === "ready"
+                      ? leg.mode === "rail"
+                        ? "Rail network estimate"
+                        : "Mapped route"
+                      : result?.status === "pending"
+                        ? "Calculating…"
+                        : result?.status === "paused"
+                          ? "Lookup paused"
+                          : leg.mode === "boat"
+                            ? "Boat route unavailable"
+                            : "No network route found"}
+                  </small>
+                </div>
+                <select
+                  aria-label={
+                    "Travel mode from " + leg.from.title + " to " + leg.to.title
+                  }
+                  value={routeModes[routeScope + ":" + leg.id] || "auto"}
+                  onChange={(event) => setLegMode(leg.id, event.target.value)}
+                >
+                  <option value="auto">
+                    Auto ({inferred === "rail" ? "train" : inferred})
+                  </option>
+                  <option value="walk">Walk</option>
+                  <option value="drive">Drive</option>
+                  <option value="rail">Train</option>
+                  <option value="boat">Boat</option>
+                </select>
+              </div>
+            );
+          })}
+          {pausedRoutes && routeEnabled && (
+            <button
+              type="button"
+              className="outline"
+              onClick={() => retryRoutes((n) => n + 1)}
+            >
+              Retry routes
+            </button>
+          )}
+        </details>
+      )}
     </>
   );
 }
@@ -534,7 +753,7 @@ export function RouteStreetMap({
   const firstSelection = useRef(selected);
   const [focused, setFocused] = useState(false);
   const pins = route.stops.flatMap((stop, i) => {
-    const point = cityPoint(stop.name, route.country);
+    const point = routeStopPoint(route, stop.name);
     return point
       ? [
           {
@@ -549,11 +768,24 @@ export function RouteStreetMap({
         ]
       : [];
   });
+  const stops = route.stops.map((stop, i) => ({
+    id: String(i),
+    title: stop.name,
+    point: routeStopPoint(route, stop.name),
+  }));
   return (
     <>
       <StreetMap
         pins={pins}
         sequence={pins.map((p) => p.point)}
+        legs={routeLegs(stops, (from, to) =>
+          inferMode(
+            from,
+            to,
+            isJapanRailRoute(route) ? "by train" : route.title,
+          ),
+        )}
+        routeScope={"route:" + route.id}
         active={
           focused || selected !== firstSelection.current ? String(selected) : ""
         }

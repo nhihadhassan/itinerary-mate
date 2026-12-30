@@ -55,7 +55,12 @@ test("route preview uses illustrated maps with terrain, zoom, layers and dark mo
     .poll(async () =>
       map
         .locator(".atlas-sequence-line")
-        .evaluate((path) => path.getBoundingClientRect().width),
+        .evaluateAll((paths) =>
+          paths.reduce(
+            (width, path) => width + path.getBoundingClientRect().width,
+            0,
+          ),
+        ),
     )
     .toBeGreaterThan(80);
   const initialZoom = Number(await canvas.getAttribute("data-map-zoom"));
@@ -209,5 +214,95 @@ test("unsupported graphics use the street fallback and offline map", async ({
     .click();
   await expect(canvas).toHaveAttribute("data-map-mode", "offline");
   await expect(canvas.locator(".leaflet-marker-icon").first()).toBeVisible();
-  await expect(canvas.locator(".atlas-sequence-line")).toBeVisible();
+  await expect(canvas.locator(".atlas-sequence-line").first()).toBeVisible();
+});
+
+test("walking and driving geometries follow the network, with per-leg modes and cache", async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    localStorage.setItem("atlas-network-routes", "on");
+    const original = window.fetch.bind(window);
+    window.fetch = async (input, init) => {
+      const raw = input instanceof Request ? input.url : String(input);
+      if (!raw.startsWith("https://routing.openstreetmap.de/"))
+        return original(input, init);
+      const url = new URL(raw);
+      const calls = JSON.parse(
+        sessionStorage.getItem("route-fixture-profiles") || "[]",
+      );
+      calls.push(url.pathname.split("/")[1]);
+      sessionStorage.setItem("route-fixture-profiles", JSON.stringify(calls));
+      const [a, b] = url.pathname
+        .split("/")
+        .at(-1)!
+        .split(";")
+        .map((p) => p.split(",").map(Number));
+      return new Response(
+        JSON.stringify({
+          code: "Ok",
+          routes: [
+            {
+              distance: 1000,
+              geometry: {
+                type: "LineString",
+                coordinates: [a, [a[0], b[1]], b],
+              },
+            },
+          ],
+        }),
+        { headers: { "content-type": "application/json" } },
+      );
+    };
+  });
+  await page.goto("/trips/new");
+  await page.getByLabel("Where to?").fill("Canada");
+  await page.getByRole("radio", { name: /Plan day by day/ }).check();
+  await page.getByRole("button", { name: "Create trip" }).click();
+  for (const [title, address] of [
+    ["Walk A", "43.650000, -79.380000"],
+    ["Walk B", "43.655000, -79.385000"],
+  ]) {
+    await page.getByRole("button", { name: "Add stop", exact: true }).click();
+    await page.getByLabel("Title").fill(title);
+    await page.getByLabel("Address or link").fill(address);
+    await page.getByRole("button", { name: "Save stop" }).click();
+  }
+  await page.getByRole("link", { name: "Map", exact: true }).click();
+  await page
+    .locator(".map-controls")
+    .getByRole("button", { name: "Day 1", exact: true })
+    .click();
+  const route = page.locator(".atlas-routed-line").first();
+  await expect(route).toBeVisible();
+  await expect(route).toHaveAttribute("stroke-dasharray", "1 8");
+  const path = await route.getAttribute("d");
+  expect(path?.match(/L/g)?.length).toBeGreaterThanOrEqual(2);
+  await page.locator(".geo-route-details summary").click();
+  const mode = page.getByLabel("Travel mode from Walk A to Walk B");
+  await mode.selectOption("drive");
+  await expect
+    .poll(async () => route.getAttribute("stroke-dasharray"))
+    .toBeNull();
+  const calls = await page.evaluate(
+    () =>
+      JSON.parse(
+        sessionStorage.getItem("route-fixture-profiles") || "[]",
+      ) as string[],
+  );
+  expect(calls).toContain("routed-foot");
+  expect(calls).toContain("routed-car");
+  await page.reload();
+  await page
+    .locator(".map-controls")
+    .getByRole("button", { name: "Day 1", exact: true })
+    .click();
+  await expect(route).toBeVisible();
+  await page.locator(".geo-route-details summary").click();
+  await expect(mode).toHaveValue("drive");
+  expect(
+    await page.evaluate(() =>
+      JSON.parse(sessionStorage.getItem("route-fixture-profiles") || "[]"),
+    ),
+  ).toEqual(calls);
 });
