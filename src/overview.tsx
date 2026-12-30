@@ -619,9 +619,17 @@ export function Overview({ trip }: { trip: Trip }) {
   }, [sheet]);
   const [expanded, expand] = useState(false);
   const [preview, setPreview] = useState<Entry>();
-  const { details, save, status, conflict, resolve, retry } = useTravelDetails(
-    trip.id,
-  );
+  const {
+    details,
+    save,
+    status,
+    conflict,
+    resolve,
+    retry,
+    failed,
+    retryRead,
+    exportRecovery,
+  } = useTravelDetails(trip.id);
   const first = stage === "active" ? today : 1;
   const start = expanded ? 1 : first;
   const end = expanded ? duration : Math.min(duration, first + 4);
@@ -691,6 +699,24 @@ export function Overview({ trip }: { trip: Trip }) {
       )}
     </section>
   );
+  if (failed)
+    return (
+      <main>
+        <h1>Personal travel details need recovery</h1>
+        <p>
+          Your saved record is preserved. Export it before attempting recovery.
+        </p>
+        <div className="actions">
+          <button className="primary" onClick={() => void exportRecovery()}>
+            Export recovery record
+          </button>
+          <button className="outline" onClick={retryRead}>
+            Retry
+          </button>
+          <Link to={base}>Open plan</Link>
+        </div>
+      </main>
+    );
   if (!details) return <main>Opening travel details…</main>;
   const spending = totals(details, true);
   const spent =

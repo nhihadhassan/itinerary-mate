@@ -356,6 +356,56 @@ test("personal overview records are account scoped, revision checked and exclude
       }),
       /Invalid amount/,
     );
+    const invalidPayloads = [
+      {
+        ...details,
+        phrases: [{ local: "Bonjour", english: "Hello", group: "1" }],
+      },
+      {
+        ...details,
+        flights: [
+          {
+            id: "bad",
+            carrier: "Fixture",
+            from: "YUL",
+            to: "LIS",
+            departure: "2027-02-31T08:00",
+            arrival: "",
+            departureZone: "",
+            arrivalZone: "",
+            leg: "Outbound",
+          },
+        ],
+      },
+      {
+        ...details,
+        visas: [
+          {
+            id: "bad",
+            country: "Portugal",
+            passport: "",
+            source: "",
+            checked: "",
+            status: "Reviewed",
+            note: "",
+          },
+        ],
+      },
+    ];
+    for (const invalid of invalidPayloads) {
+      await assert.rejects(
+        call("user_owner", "overview_save", {
+          tripId,
+          base: 1,
+          details: invalid,
+        }),
+        /Invalid/,
+      );
+    }
+    assert.deepEqual(await call("user_owner", "overview_read", { tripId }), {
+      revision: 1,
+      details,
+    });
     await assert.rejects(
       call("user_unknown", "overview_read", { tripId }),
       /Not enrolled/,

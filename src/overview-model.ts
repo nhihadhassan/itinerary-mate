@@ -202,6 +202,12 @@ export function mergeDetails(
 export function validateDetails(input: unknown): input is TravelDetails {
   if (!input || typeof input !== "object" || Array.isArray(input)) return false;
   const data = input as TravelDetails;
+  try {
+    if (new TextEncoder().encode(JSON.stringify(data)).length > 128000)
+      return false;
+  } catch {
+    return false;
+  }
   const str = (v: unknown) => typeof v === "string" && v.length <= 2000;
   const id = (v: unknown) => typeof v === "string" && /^[\w-]{1,120}$/.test(v);
   const currency = (v: unknown) =>
@@ -333,7 +339,10 @@ export function validateDetails(input: unknown): input is TravelDetails {
         id(v.id) &&
         [v.country, v.passport, v.source, v.checked, v.note].every(str) &&
         (!v.source || v.source.startsWith("https://")) &&
-        ["Unchecked", "Needs review", "Reviewed"].includes(v.status),
+        (!v.checked || isDate(v.checked)) &&
+        ["Unchecked", "Needs review", "Reviewed"].includes(v.status) &&
+        (v.status !== "Reviewed" ||
+          Boolean(v.passport.trim() && v.source && v.checked)),
     ) &&
     distinct(data.visas) &&
     rows(

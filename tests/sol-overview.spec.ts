@@ -340,3 +340,60 @@ test("archive costs are opt-in, preserve currency and restore with personal back
   await page.locator(".overview-import input").setInputFiles(path!);
   await expect(page.locator("#budget")).toContainText("$16.25 spent");
 });
+
+test("malformed personal records remain recoverable without replacing stored data", async ({
+  page,
+}) => {
+  await seed(page, overviewFixtures());
+  const damaged = {
+    currency: "CAD",
+    budget: -1,
+    unexpected: "keep this original",
+  };
+  await page.evaluate(async (damaged) => {
+    const database = await new Promise<IDBDatabase>((resolve, reject) => {
+      const open = indexedDB.open("atlas-local", 2);
+      open.onsuccess = () => resolve(open.result);
+      open.onerror = () => reject(open.error);
+    });
+    await new Promise<void>((resolve, reject) => {
+      const tx = database.transaction("data", "readwrite");
+      tx.objectStore("data").put(damaged, "overview:local:sol-upcoming");
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error);
+    });
+    database.close();
+  }, damaged);
+  await page.goto("/trips/sol-upcoming/overview");
+  await expect(
+    page.getByRole("heading", {
+      name: "Personal travel details need recovery",
+    }),
+  ).toBeVisible();
+  const download = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Export recovery record" }).click();
+  const file = await download;
+  expect(file.suggestedFilename()).toBe("atlas-personal-recovery.json");
+  const remaining = await page.evaluate(async () => {
+    const database = await new Promise<IDBDatabase>((resolve, reject) => {
+      const open = indexedDB.open("atlas-local", 2);
+      open.onsuccess = () => resolve(open.result);
+      open.onerror = () => reject(open.error);
+    });
+    const result = await new Promise((resolve, reject) => {
+      const request = database
+        .transaction("data")
+        .objectStore("data")
+        .get("overview:local:sol-upcoming");
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error);
+    });
+    database.close();
+    return result;
+  });
+  expect(remaining).toEqual(damaged);
+  await page.getByRole("link", { name: "Open plan", exact: true }).click();
+  await expect(
+    page.getByRole("heading", { name: "Brazil · Rio & Ilha Grande" }),
+  ).toBeVisible();
+});

@@ -11,7 +11,7 @@ create table atlas.overview_private(
 alter table atlas.overview_private enable row level security;
 revoke all on atlas.overview_private from public, anon, authenticated, service_role;
 create function atlas.validate_overview(v jsonb) returns void language plpgsql set search_path='' as $$
-declare field text; row jsonb; item jsonb; permitted text[]; text_field text; required_text text[];
+declare field text; row jsonb; item jsonb; permitted text[]; text_field text; required_text text[]; date_value text;
 begin
  if jsonb_typeof(v) is distinct from 'object' or
     v-array['budget','currency','scope','costs','flights','packing','visas','locale','destination','position','personalLanguage','phrases'] <> '{}'::jsonb
@@ -55,12 +55,25 @@ begin
     if (row?'planned' and (jsonb_typeof(row->'planned') is distinct from 'number' or (row->>'planned')::numeric not between 0 and 1000000000)) or (row?'actual' and (jsonb_typeof(row->'actual') is distinct from 'number' or (row->>'actual')::numeric not between 0 and 1000000000)) then raise exception 'Invalid cost amount';end if;
     if row?'recordedCad' and (not row?'actual' or jsonb_typeof(row->'recordedCad') is distinct from 'number' or (row->>'recordedCad')::numeric not between 0 and 1000000000) then raise exception 'Invalid recorded conversion';end if;
    elsif field='packing' and (jsonb_typeof(row->'packed') is distinct from 'boolean' or jsonb_typeof(row->'name') is distinct from 'string') then raise exception 'Invalid packing item';
-   elsif field='phrases' and (jsonb_typeof(row->'local') is distinct from 'string' or jsonb_typeof(row->'english') is distinct from 'string' or coalesce(row->>'group','') !~ '^[0-3]$') then raise exception 'Invalid phrase';
-   elsif field='visas' and (coalesce(row->>'status','') not in ('Unchecked','Needs review','Reviewed') or coalesce(row->>'source','') !~ '^(https://|$)') then raise exception 'Invalid visa check';
+   elsif field='phrases' and (jsonb_typeof(row->'local') is distinct from 'string' or jsonb_typeof(row->'english') is distinct from 'string' or jsonb_typeof(row->'group') is distinct from 'number' or coalesce(row->>'group','') !~ '^[0-3]$') then raise exception 'Invalid phrase';
+   elsif field='visas' then
+    if coalesce(row->>'status','') not in ('Unchecked','Needs review','Reviewed') or coalesce(row->>'source','') !~ '^(https://|$)' or (row->>'status'='Reviewed' and (btrim(row->>'passport')='' or row->>'source'='' or row->>'checked'='')) then raise exception 'Invalid visa check';end if;
+    date_value:=row->>'checked';
+    if date_value<>'' then
+     begin
+      if date_value !~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}$' or to_char(date_value::date,'YYYY-MM-DD')<>date_value then raise exception 'Invalid visa date';end if;
+     exception when datetime_field_overflow or invalid_datetime_format then raise exception 'Invalid visa date';end;
+    end if;
    elsif field='flights' then
     if coalesce(row->>'leg','') not in ('Outbound','Connection','Return') then raise exception 'Invalid flight';end if;
     foreach text_field in array array['departure','arrival'] loop
-     if row->>text_field<>'' and row->>text_field !~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}(T([01][0-9]|2[0-3]):[0-5][0-9])?$' then raise exception 'Invalid flight date';end if;
+     if row->>text_field<>'' then
+      if row->>text_field !~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}(T([01][0-9]|2[0-3]):[0-5][0-9])?$' then raise exception 'Invalid flight date';end if;
+      date_value:=left(row->>text_field,10);
+      begin
+       if to_char(date_value::date,'YYYY-MM-DD')<>date_value then raise exception 'Invalid flight date';end if;
+      exception when datetime_field_overflow or invalid_datetime_format then raise exception 'Invalid flight date';end;
+     end if;
     end loop;
     foreach text_field in array array['departureZone','arrivalZone'] loop
      if row->>text_field<>'' and not exists(select 1 from pg_catalog.pg_timezone_names where name=row->>text_field) then raise exception 'Invalid flight timezone';end if;

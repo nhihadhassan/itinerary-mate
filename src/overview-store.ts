@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { useAtlas } from "./context";
-import { db } from "./store";
+import { db, download } from "./store";
 import {
   emptyDetails,
   mergeDetails,
@@ -17,10 +17,19 @@ type Record = {
 function stored(raw: unknown): Record {
   if (validateDetails(raw))
     return { data: raw, base: emptyDetails(), revision: 0 };
+  if (raw === undefined)
+    return { data: emptyDetails(), base: emptyDetails(), revision: 0 };
   const value = raw as Record | undefined;
-  return value && validateDetails(value.data) && validateDetails(value.base)
-    ? value
-    : { data: emptyDetails(), base: emptyDetails(), revision: 0 };
+  if (
+    value &&
+    validateDetails(value.data) &&
+    validateDetails(value.base) &&
+    Number.isSafeInteger(value.revision) &&
+    value.revision >= 0 &&
+    (value.conflict === undefined || validateDetails(value.conflict))
+  )
+    return value;
+  throw Error("Personal details need recovery");
 }
 import { same as equal } from "./merge";
 let pendingPersonalWrites = 0;
@@ -30,11 +39,15 @@ export function useTravelDetails(id: string) {
   const key = "overview:" + account + ":" + id;
   const [record, set] = useState<{ key: string; value: Record }>();
   const [status, report] = useState("On this device");
+  const [failed, setFailed] = useState<string>();
+  const [readAttempt, reload] = useState(0);
   const active = useRef(key);
   active.current = key;
   const call = useRef(personalCall);
   call.current = personalCall;
   const running = useRef(false);
+  const requested = useRef(false);
+  const timer = useRef<number | undefined>(undefined);
   const refresh = useRef<() => void>(() => {});
   const broadcast = useRef<BroadcastChannel | undefined>(undefined);
   async function mutate(change: (old: Record) => Record) {
@@ -66,6 +79,7 @@ export function useTravelDetails(id: string) {
   }, []);
   useEffect(() => {
     let alive = true;
+    setFailed(undefined);
     db.then((b) => b.get("data", key))
       .then((raw) => {
         if (alive) {
@@ -73,7 +87,12 @@ export function useTravelDetails(id: string) {
           refresh.current();
         }
       })
-      .catch(() => toast("Travel details could not be opened"));
+      .catch(() => {
+        if (alive) {
+          setFailed(key);
+          toast("Travel details could not be opened");
+        }
+      });
     const channel =
       typeof BroadcastChannel !== "undefined"
         ? new BroadcastChannel("atlas-personal-overview")
@@ -86,22 +105,25 @@ export function useTravelDetails(id: string) {
           .then((b) => b.get("data", key))
           .then((raw) => {
             if (alive) set({ key, value: stored(raw) });
+          })
+          .catch(() => {
+            if (alive) setFailed(key);
           });
       };
     return () => {
       alive = false;
       channel?.close();
       broadcast.current = undefined;
+      if (timer.current !== undefined) window.clearTimeout(timer.current);
     };
-  }, [key]);
+  }, [key, readAttempt]);
   async function sync() {
-    if (
-      !call.current ||
-      !navigator.onLine ||
-      running.current ||
-      active.current !== key
-    )
+    if (!call.current || !navigator.onLine || active.current !== key) return;
+    if (running.current) {
+      requested.current = true;
       return;
+    }
+    requested.current = false;
     const rpc = call.current;
     running.current = true;
     try {
@@ -159,9 +181,16 @@ export function useTravelDetails(id: string) {
         report("Personal details saved here · sync unavailable");
     } finally {
       running.current = false;
+      if (requested.current) {
+        requested.current = false;
+        refresh.current();
+      }
     }
   }
-  refresh.current = () => void sync();
+  refresh.current = () => {
+    if (timer.current !== undefined) window.clearTimeout(timer.current);
+    timer.current = window.setTimeout(() => void sync(), 500);
+  };
   useEffect(() => {
     if (!personalCall) return;
     const wake = () => {
@@ -187,6 +216,8 @@ export function useTravelDetails(id: string) {
       report("Saving personal details…");
       const saved = await mutate((old) => {
         const result = mergeDetails(before.data, proposed, old.data);
+        if (result.conflict && old.conflict)
+          throw Error("Resolve the existing conflict first");
         if (result.conflict)
           return {
             ...old,
@@ -201,10 +232,12 @@ export function useTravelDetails(id: string) {
       refresh.current();
       return true;
     } catch {
-      const raw = await db
-        .then((b) => b.get("data", key))
-        .catch(() => undefined);
-      if (active.current === key) set({ key, value: stored(raw) });
+      try {
+        const raw = await db.then((b) => b.get("data", key));
+        if (active.current === key) set({ key, value: stored(raw) });
+      } catch {
+        if (active.current === key) setFailed(key);
+      }
       toast("Travel details could not be saved. Check the fields and retry.");
       return false;
     }
@@ -223,7 +256,13 @@ export function useTravelDetails(id: string) {
   }
   const value = record?.key === key ? record.value : undefined;
   return {
-    details: value?.data,
+    details: failed === key ? undefined : value?.data,
+    failed: failed === key,
+    retryRead: () => reload((n) => n + 1),
+    exportRecovery: async () => {
+      const raw = await db.then((b) => b.get("data", key));
+      download("atlas-personal-recovery", raw);
+    },
     conflict: value?.conflict,
     status,
     save,
