@@ -1,4 +1,12 @@
-import { useEffect, useState, useRef, lazy, Suspense } from "react";
+import {
+  useEffect,
+  useState,
+  useRef,
+  lazy,
+  Suspense,
+  Component,
+  type ReactNode,
+} from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import {
   ArrowRight,
@@ -24,6 +32,7 @@ import {
   clock,
   countries,
   entryKind,
+  today as localToday,
 } from "./domain";
 import { entryPhoto, PlacePhoto, PhotoCredit } from "./experience-photos";
 import { tripStage, totals, type TravelDetails } from "./overview-model";
@@ -540,6 +549,61 @@ function dateRange(trip: Trip) {
     year: "numeric",
   }).formatRange(start, end);
 }
+class OverviewMapBoundary extends Component<
+  { children: ReactNode; fallback: ReactNode },
+  { failed: boolean }
+> {
+  state = { failed: false };
+  static getDerivedStateFromError() {
+    return { failed: true };
+  }
+  render() {
+    return this.state.failed ? this.props.fallback : this.props.children;
+  }
+}
+function RouteSummary({ trip }: { trip: Trip }) {
+  return (
+    <div className="overview-map-fallback">
+      <b>Trip route</b>
+      <p>Interactive map unavailable. Your planned route is still available.</p>
+      <ol>
+        {trip.stops.map((stop, i) => (
+          <li key={i}>
+            {stop.name} · {stop.nights} {stop.nights === 1 ? "night" : "nights"}
+          </li>
+        ))}
+      </ol>
+    </div>
+  );
+}
+function OverviewMap({
+  trip,
+  day,
+  select,
+}: {
+  trip: Trip;
+  day: number;
+  select: (entry: Entry) => void;
+}) {
+  const [online, setOnline] = useState(navigator.onLine);
+  useEffect(() => {
+    const update = () => setOnline(navigator.onLine);
+    window.addEventListener("online", update);
+    window.addEventListener("offline", update);
+    return () => {
+      window.removeEventListener("online", update);
+      window.removeEventListener("offline", update);
+    };
+  }, []);
+  if (!online) return <RouteSummary trip={trip} />;
+  return (
+    <OverviewMapBoundary fallback={<RouteSummary trip={trip} />}>
+      <Suspense fallback={<p>Opening map…</p>}>
+        <GeographicMap trip={trip} day={day} select={select} compact overview />
+      </Suspense>
+    </OverviewMapBoundary>
+  );
+}
 export function Overview({ trip }: { trip: Trip }) {
   const now = useClock(),
     stage = tripStage(trip, now),
@@ -549,6 +613,10 @@ export function Overview({ trip }: { trip: Trip }) {
   const nav = useNavigate();
   const [params] = useSearchParams();
   const sheet = params.has("phrases");
+  const [openedOverview, markOverview] = useState(!sheet);
+  useEffect(() => {
+    if (!sheet) markOverview(true);
+  }, [sheet]);
   const [expanded, expand] = useState(false);
   const [preview, setPreview] = useState<Entry>();
   const { details, save, status, conflict, resolve, retry } = useTravelDetails(
@@ -575,15 +643,25 @@ export function Overview({ trip }: { trip: Trip }) {
         i,
     )
     .slice(0, 8);
-  const upcoming = ordered(trip, today).find((e) => {
-    const localTime = new Intl.DateTimeFormat("en-GB", {
-      timeZone: e.zone || trip.zone,
-      hour: "2-digit",
-      minute: "2-digit",
-      hourCycle: "h23",
-    }).format(now);
-    return !e.done && e.time && e.time.slice(0, 5) >= localTime;
-  });
+  const upcoming =
+    stage === "active"
+      ? Array.from({ length: duration - today + 1 }, (_, i) => today + i)
+          .flatMap((d) => ordered(trip, d))
+          .find((e) => {
+            if (e.done || !e.time) return false;
+            const zone = e.zone || trip.zone;
+            const date = dayAt(trip.date, e.day - 1),
+              localDate = localToday(zone, now);
+            if (date !== localDate) return date > localDate;
+            const localTime = new Intl.DateTimeFormat("en-GB", {
+              timeZone: zone,
+              hour: "2-digit",
+              minute: "2-digit",
+              hourCycle: "h23",
+            }).format(now);
+            return e.time.slice(0, 5) >= localTime;
+          })
+      : undefined;
   const highlights = (
     <section className="overview-highlights" id="highlights">
       <h2>{stage === "past" ? "Trip highlights" : "Places to see"}</h2>
@@ -625,8 +703,8 @@ export function Overview({ trip }: { trip: Trip }) {
     details.currency;
   return (
     <div className={sheet ? "overview-root sheet-open" : "overview-root"}>
-      {!sheet && (
-        <>
+      {(!sheet || openedOverview) && (
+        <div hidden={sheet}>
           <div className="banner compact overview-hero">
             <Scene country={trip.country} />
             <div className="overview-hero-copy">
@@ -701,7 +779,9 @@ export function Overview({ trip }: { trip: Trip }) {
                 <b>
                   {duration - today} days remaining
                   {upcoming
-                    ? " · Next timed commitment: " +
+                    ? " · Next timed commitment: Day " +
+                      upcoming.day +
+                      " · " +
                       clock(upcoming.time) +
                       " " +
                       upcoming.title
@@ -710,7 +790,11 @@ export function Overview({ trip }: { trip: Trip }) {
                 <small>
                   {spent} recorded spending
                   {spending.partial ? " · Partial" : ""} ·{" "}
-                  {trip.items.filter((e) => e.done && e.day > 0).length}{" "}
+                  {
+                    trip.items.filter(
+                      (e) => e.done && e.day > 0 && entryKind(e) === "place",
+                    ).length
+                  }{" "}
                   completed visits
                 </small>
               </div>
@@ -718,9 +802,17 @@ export function Overview({ trip }: { trip: Trip }) {
             {stage === "past" && (
               <>
                 <p className="overview-muted">
-                  {trip.items.filter((e) => e.done && e.day > 0).length}{" "}
+                  {
+                    trip.items.filter(
+                      (e) => e.done && e.day > 0 && entryKind(e) === "place",
+                    ).length
+                  }{" "}
                   confirmed visits ·{" "}
-                  {trip.items.filter((e) => !e.done && e.day > 0).length}{" "}
+                  {
+                    trip.items.filter(
+                      (e) => !e.done && e.day > 0 && entryKind(e) === "place",
+                    ).length
+                  }{" "}
                   planned entries · {spent} recorded spending
                   {spending.partial ? " (partial)" : ""}
                 </p>
@@ -746,7 +838,14 @@ export function Overview({ trip }: { trip: Trip }) {
                   ).map((d) => {
                     const items = ordered(trip, d);
                     return (
-                      <li key={d}>
+                      <li
+                        key={d}
+                        className={
+                          stage === "active" && d === today
+                            ? "is-today"
+                            : undefined
+                        }
+                      >
                         <Link to={base + "?day=" + d}>
                           <div className="overview-day-label">
                             <b>
@@ -812,23 +911,19 @@ export function Overview({ trip }: { trip: Trip }) {
                     Expand <ArrowUpRight />
                   </Link>
                 </div>
-                <Suspense fallback={<p>Opening map…</p>}>
-                  <GeographicMap
-                    trip={trip}
-                    day={first}
-                    select={(e) =>
-                      nav(base + (e.day ? "?day=" + e.day : "/places"))
-                    }
-                    compact
-                    overview
-                  />
-                </Suspense>
+                <OverviewMap
+                  trip={trip}
+                  day={first}
+                  select={(e) =>
+                    nav(base + (e.day ? "?day=" + e.day : "/places"))
+                  }
+                />
                 <small>{trip.stops.map((s) => s.name).join(" → ")}</small>
               </section>
             </div>
             {stage !== "past" && highlights}
           </main>
-        </>
+        </div>
       )}
       <div className={sheet ? "" : "overview-content overview-lower"}>
         <Practice trip={trip} details={details} save={save} stage={stage} />

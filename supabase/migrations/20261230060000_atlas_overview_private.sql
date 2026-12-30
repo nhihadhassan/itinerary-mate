@@ -28,7 +28,7 @@ begin
  foreach field in array array['costs','flights','packing','visas','phrases'] loop
   if jsonb_typeof(v->field) is distinct from 'array' or jsonb_array_length(v->field)>500 then raise exception 'Invalid list';end if;
   permitted:=case field
-   when 'costs' then array['id','label','category','currency','planned','actual','paid','booking']
+   when 'costs' then array['id','label','category','currency','planned','actual','paid','recordedCad','booking']
    when 'flights' then array['id','carrier','from','to','departure','arrival','departureZone','arrivalZone','booking','leg']
    when 'packing' then array['id','name','packed']
    when 'visas' then array['id','country','passport','source','checked','status','note']
@@ -51,8 +51,9 @@ begin
    if row?'booking' and (jsonb_typeof(row->'booking') is distinct from 'string' or row->>'booking' !~ '^[A-Za-z0-9_-]{1,120}$') then raise exception 'Invalid booking link';end if;
    if row?'pronunciation' and jsonb_typeof(row->'pronunciation') is distinct from 'string' then raise exception 'Invalid reading aid';end if;
    if field='costs' then
-    if row->>'category' not in ('Flights','Accommodation','Transfers & tours','Food & other') or coalesce(row->>'currency','') !~ '^[A-Z]{3}$' or jsonb_typeof(row->'paid') is distinct from 'boolean' or jsonb_typeof(row->'label') is distinct from 'string' then raise exception 'Invalid cost';end if;
+    if row->>'category' not in ('Flights','Accommodation','Transfers & tours','Food & other') or coalesce(row->>'currency','') !~ '^[A-Z]{3}$' or (row?'paid' and jsonb_typeof(row->'paid') is distinct from 'boolean') or jsonb_typeof(row->'label') is distinct from 'string' then raise exception 'Invalid cost';end if;
     if (row?'planned' and (jsonb_typeof(row->'planned') is distinct from 'number' or (row->>'planned')::numeric not between 0 and 1000000000)) or (row?'actual' and (jsonb_typeof(row->'actual') is distinct from 'number' or (row->>'actual')::numeric not between 0 and 1000000000)) then raise exception 'Invalid cost amount';end if;
+    if row?'recordedCad' and (not row?'actual' or jsonb_typeof(row->'recordedCad') is distinct from 'number' or (row->>'recordedCad')::numeric not between 0 and 1000000000) then raise exception 'Invalid recorded conversion';end if;
    elsif field='packing' and (jsonb_typeof(row->'packed') is distinct from 'boolean' or jsonb_typeof(row->'name') is distinct from 'string') then raise exception 'Invalid packing item';
    elsif field='phrases' and (jsonb_typeof(row->'local') is distinct from 'string' or jsonb_typeof(row->'english') is distinct from 'string' or coalesce(row->>'group','') !~ '^[0-3]$') then raise exception 'Invalid phrase';
    elsif field='visas' and (coalesce(row->>'status','') not in ('Unchecked','Needs review','Reviewed') or coalesce(row->>'source','') !~ '^(https://|$)') then raise exception 'Invalid visa check';

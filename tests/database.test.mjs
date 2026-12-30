@@ -287,7 +287,16 @@ test("personal overview records are account scoped, revision checked and exclude
       currency: "CAD",
       scope: "Personal",
       budget: 200,
-      costs: [],
+      costs: [
+        {
+          id: "archive-expense-0",
+          label: "Lunch",
+          category: "Food & other",
+          currency: "EUR",
+          actual: 10,
+          recordedCad: 16.25,
+        },
+      ],
       flights: [],
       packing: [{ id: "a", name: "Shoes", packed: true }],
       visas: [],

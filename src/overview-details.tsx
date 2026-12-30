@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from "react";
+import { useState, useMemo, type FormEvent } from "react";
 import {
   BedDouble,
   Plane,
@@ -26,6 +26,7 @@ import {
 } from "./overview-model";
 import { download } from "./store";
 import { AtlasCalendar } from "./calendar";
+import { archivedCostPreview } from "./overview-archive";
 
 type Props = {
   trip: Trip;
@@ -119,7 +120,14 @@ export function TravelDetailsPanel({
   stage,
   destinations,
 }: Props & { stage: string; destinations: string[] }) {
-  const { toast } = useAtlas();
+  const { toast, data } = useAtlas();
+  const archived = useMemo(
+    () => archivedCostPreview(data.archive, trip),
+    [data.archive, trip],
+  );
+  const archiveMissing = archived.costs.filter(
+    (c) => !details.costs.some((v) => v.id === c.id),
+  );
   const [editor, edit] = useState<Editor>();
   const [formError, setFormError] = useState("");
   const [packing, setPacking] = useState("");
@@ -154,7 +162,15 @@ export function TravelDetailsPanel({
         currency: value(f, "currency"),
         planned: amount(f, "planned"),
         actual: amount(f, "actual"),
-        paid: f.has("paid"),
+        paid:
+          value(f, "paid") === "unknown"
+            ? undefined
+            : value(f, "paid") === "yes",
+        recordedCad:
+          editor.value?.actual === amount(f, "actual") &&
+          editor.value?.currency === value(f, "currency")
+            ? editor.value?.recordedCad
+            : undefined,
         booking: value(f, "booking") || undefined,
       };
       saved = await save({ costs: updateList(details.costs, row) });
@@ -266,6 +282,15 @@ export function TravelDetailsPanel({
               {otherTotal.partial ? " · Partial" : ""}
             </small>
           )}
+          {actual &&
+            details.currency === "CAD" &&
+            details.costs.some(
+              (c) => c.currency !== "CAD" && c.recordedCad !== undefined,
+            ) && (
+              <p className="overview-muted">
+                Includes original archive CAD equivalents where supplied.
+              </p>
+            )}
           {partial && (
             <p className="overview-muted">
               Partial total · missing amounts or other currencies excluded.
@@ -293,9 +318,19 @@ export function TravelDetailsPanel({
                 <div>
                   <b>{c.label}</b>
                   <small>
-                    {c.category} · {c.currency} · {c.paid ? "Paid" : "Unpaid"}
+                    {c.category} · {c.currency} ·{" "}
+                    {c.paid === undefined
+                      ? "Payment status unknown"
+                      : c.paid
+                        ? "Paid"
+                        : "Unpaid"}
                     {c.booking && " · Linked booking"}
                   </small>
+                  {c.recordedCad !== undefined && c.currency !== "CAD" && (
+                    <small>
+                      Archived CAD equivalent: {money(c.recordedCad, "CAD")} CAD
+                    </small>
+                  )}
                   <small>
                     Planned{" "}
                     {c.planned === undefined
@@ -324,6 +359,48 @@ export function TravelDetailsPanel({
               </div>
             ))}
           </details>
+          {archived.costs.length > 0 && (
+            <details className="overview-accordion">
+              <summary>
+                Archived costs · {archiveMissing.length} available
+                <ChevronDown />
+              </summary>
+              <p>
+                Import the original planned and recorded expense amounts for
+                this trip. Review categories and payment status after importing.
+                Supplied CAD equivalents retain their original source value.
+              </p>
+              {archived.skipped > 0 && (
+                <p>
+                  {archived.skipped} archive records lack a valid amount or
+                  currency and remain in the original archive.
+                </p>
+              )}
+              {archiveMissing.length > 0 && (
+                <>
+                  <div>
+                    {archiveMissing.slice(0, 3).map((c) => (
+                      <small key={c.id} className="archive-cost-preview">
+                        {c.label} ·{" "}
+                        {money(c.actual ?? c.planned ?? 0, c.currency)}{" "}
+                        {c.currency}
+                      </small>
+                    ))}
+                  </div>
+                  <button
+                    className="blue"
+                    onClick={() =>
+                      void save({
+                        costs: [...details.costs, ...archiveMissing],
+                      })
+                    }
+                  >
+                    Import {archiveMissing.length} archived costs
+                  </button>
+                </>
+              )}
+            </details>
+          )}
           <button className="blue" onClick={() => edit({ kind: "cost" })}>
             <Plus /> Add cost
           </button>
@@ -783,12 +860,21 @@ export function TravelDetailsPanel({
                   />
                 </label>
                 <label>
-                  <input
+                  Payment status
+                  <select
                     name="paid"
-                    type="checkbox"
-                    defaultChecked={editor.value?.paid}
-                  />{" "}
-                  Paid
+                    defaultValue={
+                      editor.value?.paid === undefined
+                        ? "unknown"
+                        : editor.value.paid
+                          ? "yes"
+                          : "no"
+                    }
+                  >
+                    <option value="unknown">Unknown</option>
+                    <option value="yes">Paid</option>
+                    <option value="no">Unpaid</option>
+                  </select>
                 </label>
                 {bookingField(trip, editor.value?.booking)}
               </>

@@ -23,6 +23,7 @@ function stored(raw: unknown): Record {
     : { data: emptyDetails(), base: emptyDetails(), revision: 0 };
 }
 import { same as equal } from "./merge";
+let pendingPersonalWrites = 0;
 export function useTravelDetails(id: string) {
   const { account, personalCall: accountCall, toast } = useAtlas();
   const personalCall = id === "sample" ? undefined : accountCall;
@@ -37,15 +38,32 @@ export function useTravelDetails(id: string) {
   const refresh = useRef<() => void>(() => {});
   const broadcast = useRef<BroadcastChannel | undefined>(undefined);
   async function mutate(change: (old: Record) => Record) {
-    const tx = (await db).transaction("data", "readwrite");
-    const old = stored(await tx.store.get(key));
-    const value = change(old);
-    await tx.store.put(value, key);
-    await tx.done;
-    if (active.current === key) set({ key, value });
-    broadcast.current?.postMessage(key);
-    return value;
+    pendingPersonalWrites++;
+    document.documentElement.dataset.personalSaving = "true";
+    try {
+      const tx = (await db).transaction("data", "readwrite");
+      const old = stored(await tx.store.get(key));
+      const value = change(old);
+      await tx.store.put(value, key);
+      await tx.done;
+      if (active.current === key) set({ key, value });
+      broadcast.current?.postMessage(key);
+      return value;
+    } finally {
+      pendingPersonalWrites--;
+      if (!pendingPersonalWrites)
+        delete document.documentElement.dataset.personalSaving;
+    }
   }
+  useEffect(() => {
+    const warn = (event: BeforeUnloadEvent) => {
+      if (!pendingPersonalWrites) return;
+      event.preventDefault();
+      event.returnValue = true;
+    };
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, []);
   useEffect(() => {
     let alive = true;
     db.then((b) => b.get("data", key))
@@ -166,6 +184,7 @@ export function useTravelDetails(id: string) {
       const proposed = { ...before.data, ...change };
       if (!validateDetails(proposed)) throw Error("Invalid travel details");
       set({ key, value: { ...before, data: proposed } });
+      report("Saving personal details…");
       const saved = await mutate((old) => {
         const result = mergeDetails(before.data, proposed, old.data);
         if (result.conflict)

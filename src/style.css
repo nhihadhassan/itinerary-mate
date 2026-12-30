@@ -1744,11 +1744,9 @@ dialog button[aria-label="Close"] {
   color: inherit;
 }
 .updateBar {
-  position: fixed;
-  top: max(8px, env(safe-area-inset-top));
-  left: 50%;
-  transform: translateX(-50%);
-  z-index: 30;
+  position: relative;
+  display: flex;
+  margin: 8px auto;
   width: max-content;
   max-width: calc(100% - 32px);
   padding: 12px 22px;
@@ -3308,3 +3306,22 @@ body:has(.sheet-open) { padding-bottom:0; }
   .phrase-sheet .phrase-banner strong { color:#124b40; }
   .phrase-sheet .phrase-banner b { display:none; }
 }
+.overview-map-fallback { padding:20px; background:var(--sky);border-radius:12px; }
+.overview-map-fallback ol { margin:0; padding-left:22px; }
+.overview-map-fallback li { margin:6px 0; }
+.overview-root [hidden] { display:none!important; }
+.overview-practice .phrase-selectors select {
+  background:#102c34;color:white;border-color:#9ce8d4;
+}
+.overview-practice .phrase-selectors option {background:#102c34;color:white;}
+#budget > small { display:block; margin:5px 0; }
+.archive-cost-preview { display:block; margin:4px 0; }
+.overview-days li.is-today { background:var(--sky);border-radius:10px; }
+.overview-days li.is-today a { padding:12px 8px; }
+@media print {
+  .phrase-sheet .phrase-groups { gap:12px; }
+  .phrase-sheet .phrase-groups h2 { font-size:13pt; }
+  .phrase-sheet .phrase-row > button:first-child { font-size:10pt;line-height:1.2;padding:4px 5px; }
+}
+
+@media print { body:has(.phrase-sheet) .updateBar { display:none!important; } }

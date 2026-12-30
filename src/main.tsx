@@ -470,7 +470,7 @@ async function register() {
     bar.className = "updateBar";
     bar.textContent = "New version ready · Reload";
     bar.onclick = () => {
-      if (document.documentElement.dataset.saving) {
+      if (document.documentElement.dataset.saving || document.documentElement.dataset.personalSaving) {
         alert(
           "Finish saving or export your unsaved plans before updating Atlas.",
         );
@@ -481,7 +481,7 @@ async function register() {
       );
       next.postMessage("update");
     };
-    document.body.append(bar);
+    document.body.prepend(bar);
   };
   offer();
   registration.addEventListener("updatefound", () => {

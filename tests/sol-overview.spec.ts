@@ -2,12 +2,15 @@ import { test, expect, type Page } from "@playwright/test";
 import { blank } from "../src/domain";
 import { emptyDetails } from "../src/overview-model";
 import { overviewFixtures } from "./sol-fixtures";
-async function seed(page: Page, fixture: ReturnType<typeof overviewFixtures>) {
+async function seed(
+  page: Page,
+  fixture: ReturnType<typeof overviewFixtures> & { archive?: string },
+) {
   await page.route("**/sol-overview-fixture", (route) =>
     route.fulfill({ contentType: "text/html", body: "<html>Fixture</html>" }),
   );
   await page.goto("/sol-overview-fixture");
-  await page.evaluate(async ({ trips, details }) => {
+  await page.evaluate(async ({ trips, details, archive }) => {
     localStorage.setItem("atlas-network-routes", "off");
     localStorage.setItem("atlasTheme", "dark");
     const db = await new Promise<IDBDatabase>((resolve, reject) => {
@@ -22,7 +25,7 @@ async function seed(page: Page, fixture: ReturnType<typeof overviewFixtures>) {
     await new Promise<void>((resolve, reject) => {
       const tx = db.transaction("data", "readwrite"),
         store = tx.objectStore("data");
-      store.put({ trips, saved: [], recent: [] }, "local");
+      store.put({ trips, saved: [], recent: [], archive }, "local");
       trips.forEach((t, i) => store.put(details[i], "overview:local:" + t.id));
       tx.oncomplete = () => resolve();
       tx.onerror = () => reject(tx.error);
@@ -85,7 +88,9 @@ test("adaptive overview, personal travel details, practice and offline access", 
   await expect(page.getByText("Packing list · 3 of 4 packed")).toBeVisible();
   await expect(page.locator("#flights")).toContainText("(+1)");
   await page.getByRole("button", { name: "Add flight" }).click();
-  await page.getByRole("combobox", { name: "Leg", exact: true }).selectOption("Connection");
+  await page
+    .getByRole("combobox", { name: "Leg", exact: true })
+    .selectOption("Connection");
   await page.getByLabel("Carrier").fill("Fixture Air");
   await page.getByLabel("Departure airport").fill("Rio GIG");
   await page.getByLabel("Arrival airport").fill("São Paulo GRU");
@@ -108,7 +113,9 @@ test("adaptive overview, personal travel details, practice and offline access", 
   await page
     .getByLabel("Official guidance URL")
     .fill("https://travel.gc.ca/destinations/brazil");
-  await page.getByRole("combobox", { name: "Your review status" }).selectOption("Needs review");
+  await page
+    .getByRole("combobox", { name: "Your review status" })
+    .selectOption("Needs review");
   await page.getByRole("button", { name: "Save", exact: true }).click();
   await expect(page.locator("#preparation")).toContainText(
     "Brazil · Needs review",
@@ -273,4 +280,63 @@ test("language catalogue, multilingual and custom phrase sheets", async ({
     await expect(page.locator("header")).toBeHidden();
     await expect(page.locator(".phrase-row")).toHaveCount(25);
   }
+});
+
+test("archive costs are opt-in, preserve currency and restore with personal backup", async ({
+  page,
+}) => {
+  const fixture = overviewFixtures();
+  const trip = {
+    ...blank("Portugal", 2, "2026-11-01", "Europe/Lisbon"),
+    id: "legacy-portugal-2026",
+    country: "Portugal",
+  };
+  const archive = JSON.stringify({
+    version: 2,
+    trips: {
+      "portugal-2026": {
+        activities: [],
+        actuals: {
+          expenses: [
+            {
+              title: "Fixture lunch",
+              category: "Food",
+              amount: 10,
+              currency: "EUR",
+              cadEquivalent: 16.25,
+            },
+          ],
+        },
+      },
+    },
+  });
+  await seed(page, { trips: [trip], details: [emptyDetails()], archive });
+  await page.goto("/trips/" + trip.id + "/overview");
+  await expect(page.locator("#budget")).toContainText("$0.00 spent");
+  await page.getByText("Archived costs · 1 available").click();
+  await page.getByRole("button", { name: "Import 1 archived costs" }).click();
+  await expect(page.locator("#budget")).toContainText("$16.25 spent");
+  await expect(page.locator("#budget")).toContainText(
+    "Archived costs · 0 available",
+  );
+  await page.getByText("Recorded expenses · 1").click();
+  await expect(page.locator("#budget")).toContainText(
+    "Archived CAD equivalent",
+  );
+  await page.reload();
+  await expect(page.locator("#budget")).toContainText("$16.25 spent");
+  const downloaded = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Export travel details" }).click();
+  const file = await downloaded;
+  const path = await file.path();
+  expect(path).toBeTruthy();
+  await page
+    .getByRole("button", { name: "Clear travel details" })
+    .click({ trial: true });
+  page.once("dialog", (dialog) => dialog.accept());
+  await page.getByRole("button", { name: "Clear travel details" }).click();
+  await expect(page.locator("#budget")).toContainText("$0.00 spent");
+  page.once("dialog", (dialog) => dialog.accept());
+  await page.locator(".overview-import input").setInputFiles(path!);
+  await expect(page.locator("#budget")).toContainText("$16.25 spent");
 });

@@ -20,7 +20,8 @@ export type Cost = {
   currency: string;
   planned?: number;
   actual?: number;
-  paid: boolean;
+  paid?: boolean;
+  recordedCad?: number;
   booking?: string;
 };
 export type Flight = {
@@ -76,25 +77,29 @@ export const emptyDetails = (): TravelDetails => ({
 });
 export function totals(details: TravelDetails, actual: boolean) {
   const field = actual ? "actual" : "planned";
-  const matching = details.costs.filter((c) => c.currency === details.currency);
-  const fractionDigits = new Intl.NumberFormat("en", {
-    style: "currency",
-    currency: details.currency,
-  }).resolvedOptions().maximumFractionDigits;
-  const factor = 10 ** (fractionDigits ?? 2);
+  const amountFor = (c: Cost) =>
+    c.currency === details.currency
+      ? c[field]
+      : actual && details.currency === "CAD" && c.actual !== undefined
+        ? c.recordedCad
+        : undefined;
+  const factor =
+    10 **
+    (new Intl.NumberFormat("en", {
+      style: "currency",
+      currency: details.currency,
+    }).resolvedOptions().maximumFractionDigits ?? 2);
   const values = categories.map(
     (category) =>
-      matching
+      details.costs
         .filter((c) => c.category === category)
-        .reduce((sum, c) => sum + Math.round((c[field] ?? 0) * factor), 0) /
+        .reduce((sum, c) => sum + Math.round((amountFor(c) ?? 0) * factor), 0) /
       factor,
   );
   return {
     values,
     total: values.reduce((a, b) => a + Math.round(b * factor), 0) / factor,
-    partial: details.costs.some(
-      (c) => c.currency !== details.currency || c[field] === undefined,
-    ),
+    partial: details.costs.some((c) => amountFor(c) === undefined),
   };
 }
 // Government of Canada advisory index, checked 30 December 2026.
@@ -264,6 +269,7 @@ export function validateDetails(input: unknown): input is TravelDetails {
           "planned",
           "actual",
           "paid",
+          "recordedCad",
           "booking",
         ]) &&
         id(c.id) &&
@@ -272,7 +278,9 @@ export function validateDetails(input: unknown): input is TravelDetails {
         currency(c.currency) &&
         amt(c.planned) &&
         amt(c.actual) &&
-        typeof c.paid === "boolean" &&
+        (c.paid === undefined || typeof c.paid === "boolean") &&
+        amt(c.recordedCad) &&
+        (c.recordedCad === undefined || c.actual !== undefined) &&
         (c.booking === undefined || id(c.booking)),
     ) &&
     distinct(data.costs) &&

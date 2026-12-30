@@ -111,3 +111,49 @@ test("separate private edits merge while same-field conflicts retain both versio
     true,
   );
 });
+
+test("legacy costs are previewed from their original trip and retain supplied CAD values", async () => {
+  const { archivedCostPreview } = await import("../src/overview-archive.ts");
+  const trip = {
+    ...blank("Portugal", 2, "2026-11-01", "Europe/Lisbon"),
+    id: "legacy-portugal-2026",
+    items: [],
+  };
+  const archive = JSON.stringify({
+    "itinerary-mate-v2": JSON.stringify({
+      version: 2,
+      trips: {
+        "portugal-2026": {
+          activities: [{ title: "Train", estimatedCost: 12, currency: "EUR" }],
+          actuals: {
+            expenses: [
+              {
+                title: "Lunch",
+                category: "Food",
+                amount: 10,
+                currency: "EUR",
+                cadEquivalent: 16.25,
+              },
+              { title: "Missing currency", amount: 10 },
+            ],
+          },
+        },
+      },
+    }),
+  });
+  const preview = archivedCostPreview(archive, trip);
+  assert.equal(preview.costs.length, 2);
+  assert.equal(preview.skipped, 1);
+  assert.equal(preview.costs[1].actual, 10);
+  assert.equal(preview.costs[1].recordedCad, 16.25);
+  assert.equal(preview.costs[1].paid, undefined);
+  assert.ok(validateDetails({ ...emptyDetails(), costs: preview.costs }));
+  assert.equal(
+    totals({ ...emptyDetails(), costs: preview.costs }, true).total,
+    16.25,
+  );
+  assert.equal(
+    archivedCostPreview(archive, { ...trip, id: "unrelated" }).costs.length,
+    0,
+  );
+});
