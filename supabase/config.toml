@@ -2,3 +2,7 @@ project_id = "atlas"
 [functions.atlas-sync]
 # This endpoint verifies Atlas Clerk session tokens with the app-specific JWKS.
 verify_jwt = false
+
+[functions.atlas-ai]
+# Uses the same mandatory Atlas Clerk signature and origin checks as sync.
+verify_jwt = false

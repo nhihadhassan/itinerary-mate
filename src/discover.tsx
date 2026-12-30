@@ -1,3 +1,5 @@
+import { useAuth, useClerk } from "@clerk/react";
+import { requestDraft, type AIDraft } from "./ai-draft";
 import { DestinationIcon } from "./destination-icon";
 import { PlanningChoice } from "./start-choice";
 import { startTrip, type StartChoice } from "./planning";
@@ -44,6 +46,8 @@ import {
   dateLabel,
   type Route,
   normalize,
+  uid,
+  type Trip,
 } from "./domain";
 import { RouteMap } from "./map";
 import { AtlasCalendar } from "./calendar";
@@ -718,13 +722,66 @@ export function Customize() {
   );
 }
 export function AI() {
+  const auth = useAuth(),
+    clerk = useClerk(),
+    nav = useNavigate();
+  const { data, update } = useAtlas();
+  const live = location.hostname === "atlas.nhihadhassan.ca";
+  const [draft, setDraft] = useState<AIDraft>();
+  const [consent, setConsent] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
   const [text, set] = useState(
       "A slow week in Portugal by train. Give me time for street photography, bakeries and sunsets.",
     ),
     [id, change] = useState("lisbon"),
     [matched, match] = useState(true);
   const r = chosen(id)!;
+  async function generate() {
+    if (busy || !consent || !text.trim()) return;
+    setBusy(true);
+    setError("");
+    try {
+      const token = await auth.getToken();
+      if (!token) throw Error("Sign in to generate a draft.");
+      setDraft(await requestDraft(text, token));
+    } catch (e) {
+      setError(
+        e instanceof Error ? e.message : "AI unavailable. Try a curated match.",
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
+  function saveDraft() {
+    if (!draft) return;
+    const trip: Trip = {
+      id: uid(),
+      title: draft.title,
+      country: draft.country,
+      zone: draft.zone,
+      style: "Custom",
+      season: "",
+      stops: draft.stops,
+      date: "",
+      pace: "Balanced",
+      interests: [],
+      ideas: draft.activities.map((a) => a.title),
+      items: draft.activities.map((a) => ({
+        id: uid(),
+        day: a.day,
+        title: a.title,
+        address: a.place,
+        time: "",
+        note: "AI suggestion. Verify details before travelling.",
+      })),
+    };
+    update({ trips: [trip, ...data.trips] });
+    nav("/trips/" + trip.id + "?day=1");
+  }
   function suggest(again = false) {
+    setDraft(undefined);
+    setError("");
     const q = normalize(text),
       hits = routes.filter(
         (r) =>
@@ -754,35 +811,105 @@ export function AI() {
           value={text}
           onChange={(e) => set(e.target.value)}
         />
-        <button className="outline" onClick={() => suggest()}>
+        {live && (
+          <>
+            <p className="muted">
+              Use only general destinations, approximate length and interests.
+              Google may use free-tier prompts and responses to improve its
+              products. Keep personal information, exact dates and booking
+              details out of your prompt.
+            </p>
+            {auth.isSignedIn ? (
+              <>
+                <label className="row">
+                  <input
+                    type="checkbox"
+                    checked={consent}
+                    onChange={(e) => setConsent(e.target.checked)}
+                  />{" "}
+                  I am 18 or older and agree to send this non-sensitive prompt
+                  to Gemini.
+                </label>
+                <button
+                  className="primary"
+                  disabled={busy || !consent || !text.trim()}
+                  onClick={() => void generate()}
+                >
+                  {busy ? "Drafting your trip…" : "Generate AI draft"}{" "}
+                  <Sparkle />
+                </button>
+              </>
+            ) : (
+              <button className="primary" onClick={() => clerk.openSignIn()}>
+                Sign in to generate an AI draft
+              </button>
+            )}
+            {error && <p role="alert">{error}</p>}
+          </>
+        )}
+        <button className="outline" disabled={busy} onClick={() => suggest()}>
           Find a match
         </button>
-        <p className="muted">AI off · Local suggestions only</p>
-        <button className="blue" onClick={() => suggest(true)}>
+        <p className="muted">
+          {live
+            ? "Curated routes are always available."
+            : "AI off · Local suggestions only"}
+        </p>
+        <button className="blue" disabled={busy} onClick={() => suggest(true)}>
           <RotateCcw />
           Try another route
         </button>
       </section>
       <section className="sheet sky">
         <div className="cover">
-          <Art country={r.country} />
+          <Art country={draft?.country ?? r.country} />
         </div>
-        <div>
-          <b className="blue" role="status">
-            {matched ? "Curated match" : "No match for that. A suggestion"} ·{" "}
-            {days(r)} days
-          </b>
-          <h1>{r.title}</h1>
-          {r.stops.map((s, i) => (
-            <div key={i} className="row stop">
-              <strong>{s.name}</strong>
-              {s.nights} night{s.nights === 1 ? "" : "s"}
-            </div>
-          ))}
-          <Link className="primary" to={"/routes/" + r.id}>
-            Review itinerary <ArrowRight />
-          </Link>
-        </div>
+        {draft ? (
+          <div>
+            <b className="blue" role="status">
+              AI draft · {draft.stops.reduce((n, s) => n + s.nights, 1)} days
+            </b>
+            <h1>{draft.title}</h1>
+            <p>
+              Flexible dates. Review and verify suggestions before you travel.
+            </p>
+            {draft.stops.map((s, i) => (
+              <div key={i} className="row stop">
+                <strong>{s.name}</strong>
+                {s.nights} night{s.nights === 1 ? "" : "s"}
+              </div>
+            ))}
+            <h2>Suggested activities</h2>
+            {draft.activities.map((a, i) => (
+              <div key={i} className="row stop">
+                <strong>
+                  Day {a.day} · {a.title}
+                </strong>
+                <span>{a.place}</span>
+              </div>
+            ))}
+            <button className="primary" disabled={busy} onClick={saveDraft}>
+              Save and edit itinerary <ArrowRight />
+            </button>
+          </div>
+        ) : (
+          <div>
+            <b className="blue" role="status">
+              {matched ? "Curated match" : "No match for that. A suggestion"} ·{" "}
+              {days(r)} days
+            </b>
+            <h1>{r.title}</h1>
+            {r.stops.map((s, i) => (
+              <div key={i} className="row stop">
+                <strong>{s.name}</strong>
+                {s.nights} night{s.nights === 1 ? "" : "s"}
+              </div>
+            ))}
+            <Link className="primary" to={"/routes/" + r.id}>
+              Review itinerary <ArrowRight />
+            </Link>
+          </div>
+        )}
       </section>
     </main>
   );
