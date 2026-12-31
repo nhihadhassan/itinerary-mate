@@ -443,3 +443,158 @@ test("malformed personal records remain recoverable without replacing stored dat
     page.getByRole("heading", { name: "Brazil · Rio & Ilha Grande" }),
   ).toBeVisible();
 });
+
+test("imported past Peru recap has highlights, descriptive days and airport codes", async ({
+  page,
+}) => {
+  const fixture = overviewFixtures();
+  const trip = fixture.trips[3];
+  Object.assign(trip, {
+    title: "Peru Trip",
+    country: "Peru",
+    stops: [{ name: "Peru Trip", nights: 15 }],
+    zone: "America/Lima",
+    items: [
+      [1, "Toronto Pearson International Airport"],
+      [1, "Cancun International Airport"],
+      [1, "New Jorge Chávez International Airport"],
+      [1, "Alejandro Velasco Astete International Airport"],
+      [2, "Qorikancha"],
+      [2, "Saqsaywaman"],
+      [3, "Parque Arqueológico Pisac"],
+      [3, "Awana Kancha"],
+      [4, "Zona Arqueologica Moray"],
+      [4, "Maras"],
+      [4, "Ollantaytambo Archeological Site"],
+      [5, "Historic Sanctuary of Machu Picchu"],
+      [6, "Vinicunca"],
+      [8, "Ausangate 7 Lagunas"],
+      [10, "Arequipa Colca Canyon | Private Transportation Perú"],
+      [11, "Mirador Cruz del Cóndor"],
+      [11, "Ruta del Sillar"],
+      [14, "Islas Ballestas"],
+      [14, "Huacachina Oasis"],
+    ].map(([day, title], i) => ({
+      id: "peru-" + i,
+      day,
+      title,
+      time: "",
+      address: "",
+    })),
+  });
+  await seed(page, fixture);
+  await page.goto("/trips/sol-past/overview");
+  const highlights = page.locator("#highlights");
+  for (const title of [
+    "Machu Picchu",
+    "Huacachina Oasis",
+    "Colca Canyon",
+    "Rainbow Mountain",
+    "Ausangate Seven Lakes",
+    "Ballestas Islands",
+    "Sacred Valley",
+  ]) {
+    await expect(
+      highlights.getByRole("link", { name: new RegExp(title) }),
+    ).toBeVisible();
+  }
+  await expect(
+    page.getByText(/confirmed visits|Add places with catalogue photography/),
+  ).toHaveCount(0);
+  const dayOne = page.locator(".overview-days li").first();
+  await expect(dayOne).toContainText("YYZ → CUN → LIM → CUZ");
+  await expect(dayOne).not.toContainText("International Airport");
+  await expect(page.locator(".overview-days li").nth(1)).toContainText(
+    "Cusco’s Inca sites",
+  );
+  await expect(page.locator(".overview-days li").nth(2)).toContainText(
+    "Pisac & Awana Kancha",
+  );
+  await expect
+    .poll(() =>
+      page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
+    )
+    .toBeTruthy();
+  await expect(
+    highlights.getByRole("link", { name: /Machu Picchu/ }),
+  ).toHaveAttribute("href", /\/trips\/[^?]+\?day=5$/);
+});
+
+test("new destinations automatically gain a recap when their trip ends", async ({
+  page,
+}) => {
+  const fixture = overviewFixtures();
+  const trip = fixture.trips[0];
+  Object.assign(trip, {
+    title: "Iceland Trip",
+    country: "Iceland",
+    date: "2027-06-01",
+    stops: [{ name: "Iceland Trip", nights: 2 }],
+    zone: "Atlantic/Reykjavik",
+    items: [
+      {
+        id: "airport",
+        day: 1,
+        title: "Keflavik International Airport",
+        time: "07:00",
+        address: "",
+      },
+      {
+        id: "lodging",
+        day: 1,
+        title: "Reykjavik Hotel",
+        time: "",
+        address: "",
+      },
+      { id: "pool", day: 1, title: "Sky Lagoon", time: "", address: "" },
+      {
+        id: "waterfall",
+        day: 2,
+        title: "Gullfoss Waterfall",
+        time: "",
+        address: "",
+        idea: { category: "Nature", priority: "Must do" },
+      },
+      {
+        id: "park",
+        day: 2,
+        title: "Thingvellir National Park",
+        time: "",
+        address: "",
+      },
+      {
+        id: "beach",
+        day: 3,
+        title: "Reynisfjara Beach",
+        time: "",
+        address: "",
+      },
+    ],
+  });
+  await seed(page, fixture);
+  await page.clock.setFixedTime(new Date("2027-05-30T12:00:00Z"));
+  await page.goto("/trips/sol-upcoming/overview");
+  await expect(page.locator(".overview-hero")).toContainText("Upcoming");
+  await page.clock.setFixedTime(new Date("2027-06-04T12:00:00Z"));
+  await page.reload();
+  await expect(page.locator(".overview-hero")).toContainText("Trip recap");
+  const highlights = page.locator("#highlights");
+  for (const title of [
+    "Gullfoss Waterfall",
+    "Thingvellir National Park",
+    "Reynisfjara Beach",
+    "Sky Lagoon",
+  ]) {
+    await expect(
+      highlights.getByRole("link", { name: new RegExp(title) }),
+    ).toBeVisible();
+  }
+  await expect(highlights.getByText("Reykjavik Hotel")).toHaveCount(0);
+  await expect(
+    page.getByText(/confirmed visits|Add places with catalogue photography/),
+  ).toHaveCount(0);
+  const days = page.locator(".overview-days li");
+  await expect(days.nth(0)).toContainText("KEF");
+  await expect(days.nth(0)).not.toContainText("International Airport");
+  await expect(days.nth(1)).toContainText("Gullfoss Waterfall");
+});
