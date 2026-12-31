@@ -445,14 +445,31 @@ export function IdeasBoard({
   const [tab, setTab] = useState(
     params.has("anchor") || params.has("place") ? "Saved places" : "Discover",
   );
-  const [scope, setScope] = useState(stayIndex(trip, day));
+  const stays = trip.stops
+    .map((stop, index) => ({ stop, index }))
+    .filter(
+      ({ stop }) =>
+        !/^(?:overnight )?(?:flight|train|bus|ferry|transit)$|^in transit$/.test(
+          normalize(stop.name),
+        ),
+    );
+  const dayStay = stayIndex(trip, day);
+  const hasDayStay = stays.some(({ index }) => index === dayStay);
+  const [selectedScope, setScope] = useState(
+    params.has("day") && hasDayStay ? dayStay : -1,
+  );
+  const scope = stays.some(({ index }) => index === selectedScope)
+    ? selectedScope
+    : -1;
   const [targetDay, setTargetDay] = useState(day);
   const [anchorId, setAnchorId] = useState(params.get("anchor") || "");
   const [travelOpen, setTravelOpen] = useState(false);
   const origin =
     scope < 0
-      ? areaFor(trip, day)
-      : scope === stayIndex(trip, day)
+      ? hasDayStay
+        ? areaFor(trip, day)
+        : stays[0]?.stop.origin || stays[0]?.stop.name || trip.title
+      : scope === dayStay
         ? areaFor(trip, day)
         : trip.stops[scope]?.origin ||
           trip.stops[scope]?.name ||
@@ -686,9 +703,9 @@ export function IdeasBoard({
               onChange={(e) => setScope(Number(e.target.value))}
             >
               <option value={-1}>All stops</option>
-              {trip.stops.map((s, i) => (
-                <option key={i} value={i}>
-                  {s.name}
+              {stays.map(({ stop, index }) => (
+                <option key={index} value={index}>
+                  {stop.name}
                 </option>
               ))}
             </select>
