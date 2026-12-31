@@ -208,6 +208,16 @@ test("trip plan keeps a complete map and checklist accessible on every screen si
   await expect(
     page.getByRole("button", { name: "Whole trip" }),
   ).toHaveAttribute("aria-pressed", "true");
+  await expect(page.locator(".tour-overview")).toBeVisible();
+  await expect(
+    page
+      .locator(".atlas-tour-label-text")
+      .filter({ hasText: "Rio de Janeiro" }),
+  ).toBeVisible();
+  await expect(
+    page.locator(".atlas-tour-label-text").filter({ hasText: "Ilha Grande" }),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "Detailed map" }).click();
   await expect(page.locator(".overview-map-caption")).toContainText(
     "6 planned stops mapped",
     { timeout: 20000 },
@@ -244,6 +254,7 @@ test("trip plan keeps a complete map and checklist accessible on every screen si
     fullPage: true,
   });
   await page.getByRole("link", { name: "Explore full map" }).click();
+  await page.getByRole("button", { name: "Detailed map" }).click();
   await page
     .getByRole("button", { name: "Show on map: Ipanema Beach" })
     .click();

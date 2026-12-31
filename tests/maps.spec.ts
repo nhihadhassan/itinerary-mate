@@ -10,6 +10,7 @@ test("street map handles tile failure and keeps itinerary markers usable", async
     localStorage.setItem("atlas-automatic-addresses", "off"),
   );
   await page.goto("/trips/sample/map");
+  await page.getByRole("button", { name: "Detailed map" }).click();
   const map = page.getByRole("region", { name: "Interactive trip map" });
   await expect(map).toBeVisible();
   await page.getByRole("button", { name: "Map layers" }).click();
@@ -161,6 +162,10 @@ test("saved addresses are located automatically and reused without a new lookup"
   await page.getByLabel("Address or link").fill(address);
   await page.getByRole("button", { name: "Save stop" }).click();
   await page.getByRole("link", { name: "Map", exact: true }).click();
+  await expect(
+    page.locator(".atlas-tour-label-text").filter({ hasText: "Toronto" }),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "Detailed map" }).click();
   const pin = page.getByRole("button", {
     name: "Show on map: City Hall visit",
   });
@@ -171,6 +176,7 @@ test("saved addresses are located automatically and reused without a new lookup"
   ).toHaveAttribute("href", /43.6536032%2C-79.3840055/);
   expect(await requests()).toEqual([address]);
   await page.reload();
+  await page.getByRole("button", { name: "Detailed map" }).click();
   await pin.click();
   await expect(page.locator(".geo-detail")).toContainText("Address match");
   expect(await requests()).toEqual([address]);

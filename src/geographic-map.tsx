@@ -44,10 +44,7 @@ export function GeographicMap({
   const [mapStyle, setMapStyle] = useState<"journey" | "detailed">();
   const tourMap = useMemo(() => trip.tourMap || defaultTourMap(trip), [trip]);
   const showTour =
-    filter === "all" &&
-    !!tourMap &&
-    (mapStyle ?? (trip.tourMap || overview ? "journey" : "detailed")) ===
-      "journey";
+    filter === "all" && !!tourMap && (mapStyle ?? "journey") === "journey";
   const [active, setActive] = useState("");
   const [focusRequest, requestFocus] = useState(0);
   useEffect(() => setActive(""), [day]);

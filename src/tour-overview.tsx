@@ -1,45 +1,118 @@
 import { useMemo, useState } from "react";
 import { ArrowUpRight } from "lucide-react";
-import type { Trip } from "./domain";
-import { routeStopPoint, isJapanRailRoute } from "./map-locations";
+import { dayList, entryKind, normalize, type Trip } from "./domain";
+import { cityPoint, routeStopPoint, isJapanRailRoute } from "./map-locations";
 import { inferMode } from "./network-routes";
-import type { TourMap, TourPanel } from "./tour-map-model";
+import type { TourMap, TourPanel, TourMode } from "./tour-map-model";
 import { type Pin, StreetMap } from "./street-map";
 import { tourModes } from "./tour-map-model";
 import { tourDashes, tourIconHtml, tourModeLabels } from "./tour-map-icons";
 
 export function defaultTourMap(trip: Trip): TourMap | undefined {
-  const points = trip.stops.flatMap((stop, i) => {
+  const stays = trip.stops.flatMap((stop, i) => {
     const point = routeStopPoint(trip, stop.name);
     return point
       ? [{ id: "stay-" + i, name: stop.name, point, major: true, stopIndex: i }]
       : [];
   });
+  // Older imports and newly created trips may only have a country-level stay.
+  // Use recognizable city names in scheduled addresses or explicit day origins.
+  const daily = dayList(trip).flatMap((_, i) => {
+    const origin = trip.dayOrigins?.[i + 1];
+    const names = origin
+      ? [origin]
+      : trip.items
+          .filter(
+            (entry) =>
+              entry.day === i + 1 &&
+              !["flight", "task"].includes(entryKind(entry)),
+          )
+          .flatMap((entry) =>
+            entry.address.split(",").map((part) => part.trim()),
+          );
+    const candidates = names.flatMap((name) => {
+      const point = cityPoint(name, trip.country);
+      return point ? [{ name, point }] : [];
+    });
+    const ranked = candidates
+      .map((candidate) => ({
+        ...candidate,
+        count: candidates.filter(
+          (other) => normalize(other.name) === normalize(candidate.name),
+        ).length,
+      }))
+      .sort((a, b) => b.count - a.count);
+    const city = ranked[0];
+    return city
+      ? [
+          {
+            id: "day-" + i,
+            name: city.name,
+            point: city.point,
+            major: true,
+            stopIndex: i,
+          },
+        ]
+      : [];
+  });
+  const points = stays.length ? stays : daily;
   const places = points.filter(
-    (p, i) => points.findIndex((q) => q.name === p.name) === i,
+    (p, i) =>
+      points.findIndex((q) => normalize(q.name) === normalize(p.name)) === i,
   );
-  if (places.length < 2) return;
+  if (!places.length) return;
   const legs = points.slice(1).flatMap((to, i) => {
     const from = points[i];
-    if (from.name === to.name || to.stopIndex !== from.stopIndex + 1) return [];
+    if (
+      normalize(from.name) === normalize(to.name) ||
+      (stays.length && to.stopIndex !== from.stopIndex + 1)
+    )
+      return [];
     const estimate = trip.journeyEstimates?.find(
       (e) => e.from === from.name && e.to === to.name,
     )?.estimate.mode;
+    const transfer = trip.items.find((entry) => {
+      const title = normalize(entry.title);
+      return (
+        title.includes(normalize(from.name)) &&
+        title.includes(normalize(to.name)) &&
+        /\b(flight|fly|plane|coach|bus|train|rail|shinkansen|ferry|boat)\b/.test(
+          title,
+        )
+      );
+    });
+    const title = normalize(transfer?.title || "");
+    const documentedMode: TourMode | undefined = /\b(flight|fly|plane)\b/.test(
+      title,
+    )
+      ? "flight"
+      : /\b(coach|bus)\b/.test(title)
+        ? "bus"
+        : /\b(train|rail|shinkansen)\b/.test(title)
+          ? "rail"
+          : /\b(ferry|boat)\b/.test(title)
+            ? "boat"
+            : undefined;
     return [
       {
-        from: places.find((p) => p.name === from.name)!.id,
-        to: places.find((p) => p.name === to.name)!.id,
-        mode: inferMode(
-          { ...from, title: from.name },
-          { ...to, title: to.name },
-          isJapanRailRoute(trip) ? "by train" : trip.title,
-          estimate,
-        ),
+        from: places.find((p) => normalize(p.name) === normalize(from.name))!
+          .id,
+        to: places.find((p) => normalize(p.name) === normalize(to.name))!.id,
+        mode:
+          documentedMode ??
+          inferMode(
+            { ...from, title: from.name },
+            { ...to, title: to.name },
+            isJapanRailRoute(trip) ? "by train" : trip.title,
+            estimate,
+          ),
       },
     ];
   });
   const first = places[0],
-    last = places.find((p) => p.name === points.at(-1)?.name);
+    last = places.find(
+      (p) => normalize(p.name) === normalize(points.at(-1)?.name || ""),
+    );
   return {
     panels: [
       {
@@ -63,7 +136,7 @@ export function defaultTourMap(trip: Trip): TourMap | undefined {
         legs,
       },
     ],
-    note: "Illustrative journey overview.",
+    note: "Illustrative journey overview. Routes and transport modes may be estimated from the itinerary.",
   };
 }
 
