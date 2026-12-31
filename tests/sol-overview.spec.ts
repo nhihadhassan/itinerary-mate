@@ -295,6 +295,125 @@ test("profile photo crop supports zoom, drag and keyboard positioning and saves 
     expect(Math.abs(actual[i] - expected[i])).toBeLessThan(15);
 });
 
+test("saved travellers and their photos can be reused across trips without granting access", async ({
+  page,
+}) => {
+  const fixture = overviewFixtures();
+  fixture.trips[0].travellers = [
+    { id: "alex", name: "Alex Chen" },
+    { id: "maya", name: "Maya Patel", subject: "user_maya" },
+  ];
+  await seed(page, fixture);
+  // Model a photo saved by the previous, per-trip avatar storage format.
+  const oldPhoto = await page.evaluate(async () => {
+    const canvas = document.createElement("canvas");
+    canvas.width = canvas.height = 96;
+    const ctx = canvas.getContext("2d")!;
+    ctx.fillStyle = "#1477b2";
+    ctx.fillRect(0, 0, 96, 96);
+    const photo = canvas.toDataURL("image/jpeg", 0.7);
+    const database = await new Promise<IDBDatabase>((resolve, reject) => {
+      const r = indexedDB.open("atlas-local", 2);
+      r.onsuccess = () => resolve(r.result);
+      r.onerror = () => reject(r.error);
+    });
+    await new Promise<void>((resolve, reject) => {
+      const tx = database.transaction("data", "readwrite");
+      tx.objectStore("data").put(
+        [{ id: "alex", photo, revision: 1 }],
+        "traveller-photos:local:sol-upcoming",
+      );
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error);
+    });
+    database.close();
+    return photo;
+  });
+  // The destination trip has no people. Reuse both prior travellers in one action.
+  await page.goto("/trips/sol-active/overview");
+  await expect(page.locator(".traveller-strip")).toContainText("1 person");
+  await page.getByRole("button", { name: "Manage group" }).click();
+  const group = page.getByRole("dialog", { name: "Travellers" });
+  await group.getByRole("button", { name: "Reuse travellers" }).click();
+  const picker = page.getByRole("dialog", { name: "Saved travellers" });
+  await expect(
+    picker
+      .locator(".saved-traveller-option")
+      .filter({ hasText: "Alex Chen" })
+      .locator("img"),
+  ).toHaveAttribute("src", oldPhoto);
+  await picker.getByRole("checkbox", { name: "Select Alex Chen" }).check();
+  await picker.getByRole("checkbox", { name: "Select Maya Patel" }).check();
+  await picker.getByRole("button", { name: "Add 2 travellers" }).click();
+  await expect(group).toContainText("3 people");
+  await expect(
+    group
+      .getByRole("button", { name: "Change photo for Alex Chen" })
+      .locator("img"),
+  ).toHaveAttribute("src", oldPhoto);
+  await expect(
+    group.getByRole("button", { name: "Invite", exact: true }),
+  ).toHaveCount(2);
+  // Removing a person here retains their reusable identity and photo.
+  await group.getByRole("button", { name: "Options for Alex Chen" }).click();
+  page.once("dialog", (dialog) => dialog.accept());
+  await group.getByRole("button", { name: "Remove traveller" }).click();
+  await expect(group).not.toContainText("Alex Chen");
+  await group.getByRole("button", { name: "Close", exact: true }).click();
+  await expect
+    .poll(() => page.evaluate(() => document.documentElement.dataset.saving))
+    .toBeUndefined();
+  await page.goto("/trips/sol-undated/overview");
+  await page.getByRole("button", { name: "Manage group" }).click();
+  await group.getByRole("button", { name: "Reuse travellers" }).click();
+  await expect(
+    picker
+      .locator(".saved-traveller-option")
+      .filter({ hasText: "Alex Chen" })
+      .locator("img"),
+  ).toHaveAttribute("src", oldPhoto);
+  await picker.getByRole("checkbox", { name: "Select Alex Chen" }).check();
+  await picker.getByRole("button", { name: "Add 1 traveller" }).click();
+  await group
+    .getByRole("button", { name: "Change photo for Alex Chen" })
+    .click();
+  const editor = page.getByRole("dialog", { name: "Profile photo" });
+  const newImage = await page.evaluate(() => {
+    const c = document.createElement("canvas");
+    c.width = c.height = 100;
+    const ctx = c.getContext("2d")!;
+    ctx.fillStyle = "#ec7925";
+    ctx.fillRect(0, 0, 100, 100);
+    return c.toDataURL("image/png").split(",")[1];
+  });
+  await editor
+    .getByLabel("Choose photo")
+    .setInputFiles({
+      name: "new.png",
+      mimeType: "image/png",
+      buffer: Buffer.from(newImage, "base64"),
+    });
+  await editor.getByRole("button", { name: "Save photo" }).click();
+  const image = group
+    .getByRole("button", { name: "Change photo for Alex Chen" })
+    .locator("img");
+  await expect(image).not.toHaveAttribute("src", oldPhoto);
+  const newPhoto = await image.getAttribute("src");
+  await group.getByRole("button", { name: "Close", exact: true }).click();
+  await page.goto("/trips/sol-upcoming/overview");
+  await page.getByRole("button", { name: "Manage group" }).click();
+  await expect(
+    group
+      .getByRole("button", { name: "Change photo for Alex Chen" })
+      .locator("img"),
+  ).toHaveAttribute("src", newPhoto!);
+  // On the source trip the same saved person is excluded from the pick list.
+  await group.getByRole("button", { name: "Reuse travellers" }).click();
+  await expect(
+    picker.getByRole("checkbox", { name: "Select Alex Chen" }),
+  ).toHaveCount(0);
+});
+
 test("day preview follows the space beside the map and retains four days", async ({
   page,
 }) => {

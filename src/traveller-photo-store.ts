@@ -7,13 +7,16 @@ import {
   reconcilePhotos,
   validPhoto,
   validRemotePhoto,
+  samePhotoContent,
   type PhotoRecord,
   type RemotePhoto,
 } from "./traveller-photo-model";
 
-export function useTravellerPhotos(tripId: string) {
+export function useTravellerPhotos(tripId: string, directory = false) {
   const { account, personalCall } = useAtlas();
-  const key = "traveller-photos:" + account + ":" + tripId;
+  const key = directory
+    ? "traveller-directory:" + account
+    : "traveller-photos:" + account + ":" + tripId;
   const enabled = Boolean(personalCall && tripId !== "sample");
   const [state, setState] = useState<{ key: string; records: PhotoRecord[] }>();
   const [status, setStatus] = useState("Loading photos…");
@@ -48,15 +51,25 @@ export function useTravellerPhotos(tripId: string) {
     }
     running.current = true;
     requested.current = false;
-    setStatus("Syncing profile photos…");
+    setStatus(
+      directory ? "Syncing saved travellers…" : "Syncing profile photos…",
+    );
     try {
       const task = async () => {
         if (active.current !== key) return;
-        const reply = await rpc("photo_read", { tripId });
+        const reply = await rpc(
+          directory ? "directory_read" : "photo_read",
+          directory ? {} : { tripId },
+        );
         if (active.current !== key) return;
         if (
           !Array.isArray(reply.rows) ||
-          !reply.rows.every(validRemotePhoto) ||
+          !reply.rows.every(
+            (row: unknown) =>
+              validRemotePhoto(row) &&
+              (!directory ||
+                (row.name !== undefined && row.photoSet !== undefined)),
+          ) ||
           new Set(reply.rows.map((row: RemotePhoto) => row.id)).size !==
             reply.rows.length
         )
@@ -67,31 +80,49 @@ export function useTravellerPhotos(tripId: string) {
         for (const record of records) {
           if (!record.pending || record.conflict || active.current !== key)
             continue;
-          const response = await rpc("photo_save", {
-            tripId,
-            personId: record.id,
-            base: record.revision,
-            photo: record.photo,
-          });
+          const response = await rpc(
+            directory ? "directory_save" : "photo_save",
+            {
+              ...(directory
+                ? {
+                    name: record.name,
+                    subject: record.subject,
+                    photoSet: record.photoSet,
+                  }
+                : { tripId }),
+              personId: record.id,
+              base: record.revision,
+              photo: record.photo,
+            },
+          );
           if (active.current !== key) return;
-          const remote: RemotePhoto = {
-            id: record.id,
-            photo: response.photo,
-            revision: response.revision,
-          };
+          const remote: RemotePhoto = directory
+            ? response.record
+            : {
+                id: record.id,
+                photo: response.photo,
+                revision: response.revision,
+              };
           if (
             typeof response.accepted !== "boolean" ||
-            !validRemotePhoto(remote)
+            !validRemotePhoto(remote) ||
+            remote.id !== record.id ||
+            (directory &&
+              (remote.name === undefined || remote.photoSet === undefined))
           )
             throw Error("Invalid photo response");
           await change((local) => {
             const newest = local.find((entry) => entry.id === record.id);
             if (!newest) return local;
-            if (response.accepted || newest.photo === remote.photo) {
+            if (
+              response.accepted ||
+              (samePhotoContent(newest, remote) &&
+                (!directory || remote.revision > 0))
+            ) {
               // An upload made during the request is kept pending on the new revision.
               return putPhoto(
                 local,
-                newest.photo === remote.photo
+                samePhotoContent(newest, remote)
                   ? remote
                   : {
                       ...newest,
@@ -188,24 +219,46 @@ export function useTravellerPhotos(tripId: string) {
     };
   }, [key, enabled, readAttempt]);
 
-  async function save(id: string, photo: string | null) {
+  async function writeRecord(
+    id: string,
+    photo: string | null | undefined,
+    profile?: { name: string; subject?: string },
+    seed = false,
+  ) {
     if (
       active.current !== key ||
-      !validPhoto(photo) ||
+      (photo !== undefined && !validPhoto(photo)) ||
       failed ||
-      state?.key !== key
+      state?.key !== key ||
+      (directory && !profile)
     )
       return false;
     try {
       await change((records) => {
         const old = records.find((entry) => entry.id === id);
-        if (!old && records.length >= 128) throw Error("Photo limit");
-        return putPhoto(records, {
+        if (!old && records.length >= (directory ? 500 : 128))
+          throw Error("Photo limit");
+        if (seed && old && old.photoSet) return records;
+        const entry: PhotoRecord = {
           id,
-          photo,
+          photo: photo === undefined ? (old?.photo ?? null) : photo,
           revision: old?.conflict?.revision ?? old?.revision ?? 0,
           pending: true,
-        });
+          ...(directory && profile
+            ? {
+                name: seed && old?.name ? old.name : profile.name,
+                ...(seed && old?.subject
+                  ? { subject: old.subject }
+                  : profile.subject
+                    ? { subject: profile.subject }
+                    : {}),
+                photoSet: photo !== undefined ? true : (old?.photoSet ?? false),
+              }
+            : {}),
+        };
+        if (old && samePhotoContent(old, entry) && !old.conflict)
+          return records;
+        return putPhoto(records, entry);
       });
       if (active.current === key)
         setStatus(
@@ -216,6 +269,19 @@ export function useTravellerPhotos(tripId: string) {
     } catch {
       return false;
     }
+  }
+
+  async function save(id: string, photo: string | null) {
+    return writeRecord(id, photo);
+  }
+
+  async function saveProfile(
+    profile: { id: string; name: string; subject?: string },
+    photo?: string | null,
+    seed = false,
+  ) {
+    if (!directory) return false;
+    return writeRecord(profile.id, photo, profile, seed);
   }
 
   async function resolve(id: string, useLocal: boolean) {
@@ -230,10 +296,10 @@ export function useTravellerPhotos(tripId: string) {
           records,
           useLocal
             ? {
-                id,
-                photo: current.photo,
+                ...current,
                 revision: current.conflict.revision,
                 pending: true,
+                conflict: undefined,
               }
             : current.conflict,
         );
@@ -252,6 +318,7 @@ export function useTravellerPhotos(tripId: string) {
     retryRead: () => setReadAttempt((n) => n + 1),
     status,
     save,
+    saveProfile,
     resolve,
     retry: () => refresh.current(),
   };

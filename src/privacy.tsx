@@ -51,7 +51,7 @@ export function Privacy() {
         trips and saved routes, including dates, notes, addresses, traveller names and any linked Atlas IDs, and deleted
         trips that are still in Recently deleted. They are stored with your
         account ID in a database hosted by Supabase. Ticket files and original
-        backup files are not uploaded. Personal budgets, expenses, flight details, packing items, passport-country and visa review records, and phrase practice preferences are kept in your private account storage when sync is enabled. Other trip members cannot read this personal storage. Traveller profile photos are resized to thumbnail images and stored privately with your account when sync is enabled. The original images are not uploaded, and the thumbnails are not included in shared plans.
+        backup files are not uploaded. Personal budgets, expenses, flight details, packing items, passport-country and visa review records, and phrase practice preferences are kept in your private account storage when sync is enabled. Other trip members cannot read this personal storage. Your reusable traveller directory and profile photo thumbnails are stored privately with your account when sync is enabled, so you can add the same people to other trips. The original images are not uploaded, and the thumbnails are not included in shared plans.
       </p>
       <p>
         Synced plans are not end-to-end encrypted. As the person running Atlas,
