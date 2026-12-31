@@ -34,7 +34,7 @@ async function rpc(key: string, cmd: string, args: object = {}) {
       Authorization: "Bearer " + key,
       "Content-Type": "application/json",
     },
-    body: JSON.stringify({ cmd, args: {...args, planningVersion: 4} }),
+    body: JSON.stringify({ cmd, args: {...args, planningVersion: 5} }),
     signal: AbortSignal.timeout(15000),
   });
   if (!response.ok)

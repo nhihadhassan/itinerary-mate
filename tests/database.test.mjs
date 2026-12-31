@@ -17,7 +17,7 @@ test("authenticated isolation, grant, replay, stale edits and revocation", async
         await db.query("select atlas.sync($1,$2,$3) as r", [
           key(x),
           action,
-          JSON.stringify({ planningVersion: 4, ...args }),
+          JSON.stringify({ planningVersion: 5, ...args }),
         ])
       ).rows[0].r;
     // An account that has not been approved is refused.
@@ -303,7 +303,7 @@ test("personal overview records are account scoped, revision checked and exclude
         await db.query("select atlas.sync($1,$2,$3) as r", [
           actor,
           cmd,
-          JSON.stringify({ planningVersion: 4, ...args }),
+          JSON.stringify({ planningVersion: 5, ...args }),
         ])
       ).rows[0].r;
     for (const actor of ["user_owner", "user_editor", "user_viewer"]) {
@@ -447,6 +447,149 @@ test("personal overview records are account scoped, revision checked and exclude
     await db.exec("set role authenticated");
     await assert.rejects(
       db.query("select * from atlas.overview_private"),
+      /permission denied/,
+    );
+  } finally {
+    await db.close();
+  }
+});
+
+test("group roster, invitations and role controls preserve other plan content and isolate access", async () => {
+  const db = new PGlite();
+  try {
+    await db.exec(
+      "create role authenticated;create role anon;create role service_role",
+    );
+    for (const name of (await readdir("supabase/migrations")).sort())
+      await db.exec(await readFile("supabase/migrations/" + name, "utf8"));
+    const sync = async (actor, cmd, args = {}) =>
+      (
+        await db.query("select atlas.sync($1,$2,$3) as r", [
+          actor,
+          cmd,
+          JSON.stringify({ planningVersion: 5, ...args }),
+        ])
+      ).rows[0].r;
+    const owner = "user_own",
+      editor = "user_edit",
+      viewer = "user_view",
+      stranger = "user_other";
+    for (const actor of [owner, editor, viewer, stranger]) {
+      await db.query("insert into atlas.pilot values('atlas-clerk',$1)", [
+        actor,
+      ]);
+      await sync(actor, "connect");
+    }
+    const pid = crypto.randomUUID();
+    const trip = {
+      ...blank("Trip", 3, "", "UTC"),
+      id: pid,
+      travellers: [
+        { id: "alex", name: "Alex", subject: editor },
+        { id: "friend", name: "Friend" },
+      ],
+    };
+    assert.deepEqual(await sync(owner, "group_read", { pid }), {
+      shared: false,
+    });
+    await sync(owner, "write", {
+      pid,
+      base: 0,
+      op: crypto.randomUUID(),
+      payload: trip,
+    });
+    assert.equal((await sync(owner, "group_read", { pid })).role, "owner");
+    await assert.rejects(sync(stranger, "group_read", { pid }), /denied/);
+    let group = await sync(owner, "group_read", { pid });
+    const eCode = await sync(owner, "invite", {
+      pid,
+      payload: { subject: editor, role: "editor" },
+    });
+    group = await sync(owner, "group_read", { pid });
+    assert.deepEqual(group.pending, [{ subject: editor, role: "editor" }]);
+    assert.ok(!JSON.stringify(group).includes(eCode));
+    await sync(editor, "accept", { op: eCode });
+    const vCode = await sync(owner, "invite", {
+      pid,
+      payload: { subject: viewer, role: "viewer" },
+    });
+    assert.deepEqual((await sync(editor, "group_read", { pid })).pending, []);
+    await sync(viewer, "accept", { op: vCode });
+    assert.equal((await sync(viewer, "group_read", { pid })).role, "viewer");
+    await assert.rejects(
+      sync(viewer, "group_roster", {
+        pid,
+        base: trip.travellers,
+        travellers: [],
+      }),
+      /denied/,
+    );
+    await assert.rejects(
+      sync(editor, "group_role", { pid, subject: viewer, role: "editor" }),
+      /denied/,
+    );
+    // A separate itinerary revision is preserved by the roster-specific command.
+    const changed = { ...trip, title: "New itinerary title" };
+    await sync(editor, "write", {
+      pid,
+      base: 1,
+      op: crypto.randomUUID(),
+      payload: changed,
+    });
+    const newRoster = [...trip.travellers, { id: "new", name: "Jordan" }];
+    const updated = await sync(owner, "group_roster", {
+      pid,
+      base: trip.travellers,
+      travellers: newRoster,
+    });
+    assert.equal(updated.previousRevision, 2);
+    assert.equal(updated.revision, 3);
+    assert.deepEqual(updated.travellers, newRoster);
+    assert.equal((await sync(owner, "list"))[0].body.title, changed.title);
+    await assert.rejects(
+      sync(owner, "group_roster", {
+        pid,
+        base: trip.travellers,
+        travellers: [],
+      }),
+      /Group changed/,
+    );
+    await assert.rejects(
+      sync(owner, "group_roster", {
+        pid,
+        base: newRoster,
+        travellers: [{ id: "a", name: "Fake", role: "owner" }],
+      }),
+      /Invalid traveller/,
+    );
+    await assert.rejects(
+      sync(owner, "save", {
+        base: 0,
+        snapshot: {
+          trips: [{ ...trip, travellers: [{ id: "a", name: "" }] }],
+          saved: [],
+        },
+      }),
+      /Invalid traveller/,
+    );
+    const permissions = await sync(owner, "group_role", {
+      pid,
+      subject: editor,
+      role: "viewer",
+    });
+    assert.deepEqual(
+      permissions.members.find((m) => m.subject === editor),
+      { subject: editor, role: "viewer" },
+    );
+    await assert.rejects(
+      sync(editor, "group_roster", { pid, base: newRoster, travellers: [] }),
+      /denied/,
+    );
+    await sync(owner, "revoke", { pid, payload: { subject: viewer } });
+    await assert.rejects(sync(viewer, "group_read", { pid }), /denied/);
+    await db.exec("set role authenticated");
+    await assert.rejects(
+      sync(owner, "group_read", { pid }),
       /permission denied/,
     );
   } finally {

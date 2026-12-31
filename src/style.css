@@ -3412,3 +3412,66 @@ body:has(.sheet-open) { padding-bottom:0; }
   .planner.map-view > .geographic-map .tour-overview .tour-panel-grid.single-detail .tour-main-panel .tour-canvas { height: 410px; }
   .planner.map-view > .geographic-map .tour-overview .tour-panel-grid.single-detail .tour-detail-panel .tour-canvas { height: 320px; }
 }
+
+/* Trip travellers: compact overview strip and the existing Atlas dialog. */
+.traveller-strip { display:flex; align-items:center; justify-content:space-between; gap:20px; padding:16px 0 17px; margin-bottom:4px; border-bottom:1px solid var(--line); }
+.traveller-label { display:grid; gap:1px; flex-shrink:0; }
+.traveller-label b { font-size:1.1em; font-weight:800; }
+.traveller-label small,.traveller-summary small,.traveller-person-name small { color:var(--muted); font-size:.83em; }
+.traveller-overview { display:flex; align-items:center; gap:14px; margin-right:auto; min-width:0; }
+.traveller-faces { display:flex; align-items:center; flex-shrink:0; }
+.traveller-face { border:2px solid var(--bg); width:42px; height:42px; border-radius:50%; display:inline-grid; place-items:center; flex:none; font-weight:850; font-size:14px; letter-spacing:-.04em; }
+.traveller-faces .traveller-face+.traveller-face { margin-left:-9px; }
+.traveller-face.face-0 { background:#a3f0d5; color:#133f36; }
+.traveller-face.face-1 { background:#cee3ff; color:#253e7a; }
+.traveller-face.face-2 { background:#ffe2bd; color:#734216; }
+.traveller-face.face-3 { background:#ebdcff; color:#4f367b; }
+.traveller-face.traveller-overflow { background:var(--sky); color:var(--blue); }
+.traveller-summary { display:grid; gap:2px; min-width:0; }
+.traveller-summary b { font-size:.96em; font-weight:750; overflow-wrap:anywhere; }
+.traveller-manage { flex-shrink:0; font-size:.9em; }
+.traveller-manage svg { width:20px; height:20px; }
+.travellers-sheet { font-size:16px; letter-spacing:-.02em; }
+.traveller-intro,.traveller-help,.traveller-form p { color:var(--muted); font-size:15px; margin:8px 0 18px; }
+.traveller-list { list-style:none; padding:0; margin:0; }
+.traveller-list li { border-bottom:1px solid var(--line); }
+.traveller-person { display:flex; align-items:center; gap:12px; padding:13px 0; }
+.traveller-person .traveller-face { width:46px; height:46px; border:0; }
+.traveller-person-name { display:grid; gap:2px; flex:1; min-width:0; overflow-wrap:anywhere; }
+.traveller-person-name b { font-size:17px; }
+.traveller-role { display:inline-flex; align-items:center; font-size:12px; font-weight:700; padding:5px 9px; background:var(--sky); border-radius:99px; color:var(--blue); flex-shrink:0; white-space:nowrap; }
+.traveller-pending { color:var(--muted); }
+.traveller-invite { font-size:13px; }
+.traveller-options { min-width:44px; }
+.traveller-options svg { width:20px; }
+.traveller-menu { display:flex; flex-wrap:wrap; gap:6px 16px; padding:0 0 8px 58px; font-size:14px; }
+.traveller-menu button { min-height:44px; }
+.traveller-secondary { width:100%; margin-top:6px; font-size:15px; }
+.traveller-secondary svg,.travellers-sheet .primary svg { width:18px; }
+.traveller-form { display:grid; gap:12px; }
+.traveller-form label { display:grid; gap:7px; font-weight:750; }
+.traveller-form input,.traveller-form select { color:var(--ink); background:var(--bg); border:1px solid var(--line); border-radius:10px; padding:11px 12px; width:100%; min-height:44px; font-size:16px; }
+.traveller-form .primary { margin:0; }
+.traveller-form p { margin:0 0 4px; }
+.traveller-error,.traveller-sync-note { padding:10px 12px; background:var(--sky); border-radius:10px; color:var(--ink); font-size:14px; margin:8px 0; }
+.traveller-sync-note .actions { flex-wrap:wrap; gap:8px; }
+@media(max-width:699px) {
+  .traveller-strip { display:grid; grid-template-columns:1fr auto; gap:9px; padding:12px 0; align-items:center; }
+  .traveller-label { grid-column:1; grid-row:1; display:flex; align-items:baseline; gap:8px; }
+  .traveller-overview { grid-column:1 / -1; grid-row:2; gap:10px; }
+  .traveller-manage { grid-column:2; grid-row:1; }
+  .traveller-face { width:38px; height:38px; font-size:12px; }
+  .traveller-summary { gap:0; }
+  .traveller-person { gap:8px; }
+  .traveller-options { min-width:44px; }
+  .traveller-person .traveller-face { width:40px; height:40px; }
+  .traveller-role { font-size:11px; padding:4px 7px; }
+}
+dialog:has(.travellers-sheet) { width:min(550px, calc(100% - 24px)); border:1px solid var(--line); border-radius:22px; }
+dialog:has(.travellers-sheet) h2 { font-size:clamp(23px, 2.3vw, 27px); }
+dialog .travellers-sheet button { margin:0; }
+dialog .travellers-sheet .primary { min-height:48px; margin-top:16px; }
+dialog .travellers-sheet .traveller-secondary { margin-top:6px; }
+dialog .travellers-sheet .traveller-form label { display:grid; margin:0; gap:7px; }
+dialog .travellers-sheet .traveller-form .primary { margin-top:0; }
+@media(max-width:699px) { dialog:has(.travellers-sheet) section { padding:20px; } }
