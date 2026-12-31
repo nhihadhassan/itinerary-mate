@@ -455,9 +455,7 @@ export function IdeasBoard({
     );
   const dayStay = stayIndex(trip, day);
   const hasDayStay = stays.some(({ index }) => index === dayStay);
-  const [selectedScope, setScope] = useState(
-    params.has("day") && hasDayStay ? dayStay : -1,
-  );
+  const [selectedScope, setScope] = useState(-1);
   const scope = stays.some(({ index }) => index === selectedScope)
     ? selectedScope
     : -1;
