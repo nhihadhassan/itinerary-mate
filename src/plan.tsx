@@ -1,8 +1,9 @@
 import { Overview, TripViewSwitch, useClock } from "./overview";
 import { JourneyEstimateForm } from "./journey-estimate";
-import { Fragment, lazy, Suspense, useEffect, useState } from "react";
+import { Fragment, lazy, Suspense, useEffect, useRef, useState } from "react";
 import {
   Link,
+  useLocation,
   useNavigate,
   useParams,
   useSearchParams,
@@ -71,6 +72,7 @@ import {
   type Entry,
 } from "./domain";
 import { same } from "./merge";
+import { resolveTrip, tripPath, tripSegment } from "./trip-url";
 function range(t: Trip) {
   return t.date
     ? dateLabel(t.date) + " – " + dateLabel(dayAt(t.date, days(t) - 1))
@@ -136,7 +138,7 @@ export function Trips() {
             to={
               demo
                 ? "/routes/" + first.source
-                : "/trips/" + first.id + (current(first,now) > 0 ? "/today" : "/overview")
+                : tripPath(first, data.trips) + (current(first,now) > 0 ? "/today" : "/overview")
             }
           >
             <Scene country={first.country} />
@@ -156,7 +158,7 @@ export function Trips() {
             </span>
           </Link>
           {up.slice(1).map((t) => (
-            <Link className="row stop" to={"/trips/" + t.id + (current(t,now)>0 ? "/today" : "/overview")} key={t.id}>
+            <Link className="row stop" to={tripPath(t, data.trips) + (current(t,now)>0 ? "/today" : "/overview")} key={t.id}>
               {t.title}
               <ArrowRight />
             </Link>
@@ -202,7 +204,7 @@ export function Trips() {
                 Restore {t.title}
               </button>
             ) : (
-              <Link to={demo ? "/routes/" + t.source : "/trips/" + t.id + "/overview"}>
+              <Link to={demo ? "/routes/" + t.source : tripPath(t, data.trips) + "/overview"}>
                 <div className="cover">
                   <Art country={t.country} />
                   {t.date && <div className="stamp">{t.country}</div>}
@@ -280,7 +282,7 @@ export function NewTrip() {
           }));
           update({ trips: [startTrip(t, choice), ...data.trips] });
           nav(
-            "/trips/" + t.id + (choice === "flexible" ? "/places" : "?day=1"),
+            tripPath(t, [...data.trips, t]) + (choice === "flexible" ? "/places" : "?day=1"),
           );
         }}
       >
@@ -450,22 +452,32 @@ export function Plan() {
   const { id, view } = useParams(),
     { data, update } = useAtlas(),
     [sample] = useState(example);
-  const t =
-    id === "sample"
-      ? sample
-      : data.trips.find((v) => v.id === id && !v.deleted);
-  if (!t)
+  const { search, hash } = useLocation();
+  const navigate = useNavigate();
+  const loaded = useRef<{ segment?: string; tripId: string }>(undefined);
+  const previous = loaded.current?.segment === id ? loaded.current : undefined;
+  const t = id === "sample" ? { ...sample, id: "sample" } : previous
+    ? data.trips.find((trip) => trip.id === previous.tripId)
+    : resolveTrip(id, data.trips);
+  if (t) loaded.current = { segment: id, tripId: t.id };
+  const canonical = t && id !== "sample" ? tripSegment(t, data.trips) : id;
+  useEffect(() => {
+    if (t && !t.deleted && canonical !== id) {
+      navigate(tripPath(t, data.trips) + (view ? "/" + view : "") + search + hash, { replace: true });
+    }
+  }, [canonical, id, t, data.trips, view, search, hash, navigate]);
+  if (!t || t.deleted)
     return (
       <main>
         <Back to="/trips" label="My trips" />
         <h1>Trip unavailable</h1>
-        {data.trips.some((v) => v.id === id && v.deleted) && (
+        {t?.deleted && (
           <button
             className="primary"
             onClick={() =>
               update({
                 trips: data.trips.map((v) =>
-                  v.id === id ? { ...v, deleted: undefined } : v,
+                  v.id === t.id ? { ...v, deleted: undefined } : v,
                 ),
               })
             }
@@ -515,7 +527,7 @@ function Planner({
   // Undo can shorten the trip below the day that was open.
   const inTrip = sample || (current(t) >= 1 && current(t) <= days(t));
   const d = view === "today" && inTrip ? today : Math.min(picked, days(t));
-  const base = "/trips/" + (sample ? "sample" : t.id),
+  const base = sample ? "/trips/sample" : tripPath(t, data.trips),
     places = view === "places",
     guidedPlaces = places && !sample,
     map = view === "map",
