@@ -10,7 +10,6 @@ test("street map handles tile failure and keeps itinerary markers usable", async
     localStorage.setItem("atlas-automatic-addresses", "off"),
   );
   await page.goto("/trips/sample/map");
-  await page.getByRole("button", { name: "Detailed map" }).click();
   const map = page.getByRole("region", { name: "Interactive trip map" });
   await expect(map).toBeVisible();
   await page.getByRole("button", { name: "Map layers" }).click();
