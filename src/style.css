@@ -3156,6 +3156,8 @@ h2 + .chips {
 .overview-heading small,.overview-muted { color:var(--muted); }
 .overview-heading button,.overview-heading a { font-size:.86em; }
 .overview-note { background:var(--sky); padding:14px; border-radius:12px; display:flex; align-items:center; justify-content:space-between; gap:12px; margin-bottom:24px; }
+#itinerary, #trip-map { align-self:start; }
+#itinerary:not([data-measuring]) .overview-preview-hidden { display:none; }
 .overview-days { list-style:none; padding:0; margin:0; }
 .overview-days li a { display:grid; grid-template-columns:80px 1fr 24px; text-align:left; align-items:start; gap:12px; padding:12px 0; width:100%; }
 .overview-days li a > div { display:grid; gap:3px; }
