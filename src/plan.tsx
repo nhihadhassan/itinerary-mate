@@ -1,3 +1,4 @@
+import { GuestTrip, PublicationSettings, JoinedTrips } from "./publication";
 import { Overview, TripViewSwitch, useClock } from "./overview";
 import { JourneyEstimateForm } from "./journey-estimate";
 import { Fragment, lazy, Suspense, useEffect, useRef, useState } from "react";
@@ -172,6 +173,7 @@ export function Trips() {
           </Link>
         </section>
       )}
+      {!demo && <JoinedTrips />}
       <div className="tabs">
         {[
           "Past trips",
@@ -466,7 +468,8 @@ export function Plan() {
       navigate(tripPath(t, data.trips) + (view ? "/" + view : "") + search + hash, { replace: true });
     }
   }, [canonical, id, t, data.trips, view, search, hash, navigate]);
-  if (!t || t.deleted)
+  if (!t) return <GuestTrip tripKey={id} />;
+  if (t.deleted)
     return (
       <main>
         <Back to="/trips" label="My trips" />
@@ -708,6 +711,7 @@ function Planner({
         </strong>
       </div>
       {!map && !places && <TripViewSwitch base={base} selected="Plan"/>}
+      {!sample && !map && !places && <div className="publication-plan"><PublicationSettings trip={t} /></div>}
       <div
         className={
           "split planner " + (map ? "map-view" : active ? "" : "listmode")

@@ -359,6 +359,11 @@ export function Travellers({ trip }: { trip: Trip }) {
     setMode("photo");
   }
   function invite(person?: GroupPerson) {
+    if (!shared && trip.id !== "sample") {
+      setOpen(false);
+      window.dispatchEvent(new CustomEvent("atlas:share-trip", { detail: trip.id }));
+      return;
+    }
     setSelected(person);
     setName(person?.name ?? "");
     setSubject(person?.subject ?? "");

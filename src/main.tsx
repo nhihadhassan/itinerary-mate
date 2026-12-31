@@ -48,6 +48,8 @@ import { Privacy } from "./privacy";
 import "./style.css";
 import { ClerkProvider, useClerk } from "@clerk/react";
 import { CloudPanel, useSync } from "./cloud";
+import { GuestTrip, PublicTrips, JoinTrip } from "./publication";
+import { resolveTrip } from "./trip-url";
 function Header({ cloud }: { cloud: ReturnType<typeof useSync> }) {
   const { pathname: p, search } = useLocation(),
     nav = useNavigate();
@@ -64,7 +66,7 @@ function Header({ cloud }: { cloud: ReturnType<typeof useSync> }) {
     }
   }, [cloud.userId]);
   const trip = p.match(/^\/trips\/([^/]+)/)?.[0];
-  const inside = trip && p != "/trips/new";
+  const inside = trip && p != "/trips/new" && (trip === "/trips/sample" || !!resolveTrip(decodeURIComponent(trip.split("/")[2]), data.trips));
   const links = inside
     ? ([
         ["Trips", "/trips", BriefcaseBusiness],
@@ -398,6 +400,9 @@ function App() {
       )}
       <Routes>
         <Route path="/" element={<Discover />} />
+        <Route path="/public-trips" element={<PublicTrips />} />
+        <Route path="/shared/:key" element={<GuestTrip />} />
+        <Route path="/join/:key" element={<JoinTrip />} />
         <Route path="/destinations/:country" element={<Discover />} />
         <Route path="/saved" element={<Discover saved />} />
         <Route path="/surprise" element={<Surprise />} />

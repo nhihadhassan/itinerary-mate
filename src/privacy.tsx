@@ -78,12 +78,18 @@ export function Privacy() {
 
       <h2>Sharing</h2>
       <p>
-        A plan is shared only if you publish a shared copy and invite someone.
-        People you invite can see the whole plan, including notes and addresses,
-        and editors can change it. The shared traveller list includes the names you add and any Atlas IDs you link. Shared plan members can see who has access, and only the owner can invite, revoke or change access. Adding a traveller by name does not grant access. Personal overview records are excluded from shared copies. You can revoke their access, but that cannot
-        remove copies they have already saved. Deleting a trip on your device
-        does not by itself delete its shared copy. The owner can remove the
-        shared cloud copy from Profile → Shared copies.
+        Trip privacy controls allow private, public, and friends-only itineraries.
+        Public trips appear in the public collection and can be viewed without an
+        account. The owner may enable past trips to become public by default.
+        Friends-only trips offer a revocable read-only link and a separate
+        invitation link. Anyone with an active invitation can sign in or create
+        an Atlas account and join as an editor. Trip members can change itinerary
+        activities, and Atlas keeps a change history with the member's account,
+        display name, time and previous and updated activity.
+        The published itinerary includes names, activity notes and addresses.
+        Personal overview records, profile photos and tickets stay private.
+        Owners can revoke access or replace invitation links. Previously downloaded
+        copies cannot be recalled. Legacy shared copies can be managed from Profile.
       </p>
 
       <h2>Services Atlas relies on</h2>

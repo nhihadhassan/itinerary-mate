@@ -1,3 +1,4 @@
+import { PublicTrips } from "./publication";
 import { tripPath } from "./trip-url";
 import { useAuth, useClerk } from "@clerk/react";
 import { requestDraft, type AIDraft } from "./ai-draft";
@@ -293,6 +294,7 @@ export function Discover({ saved = false }: { saved?: boolean }) {
         </div>
       )}
       <main id="results" className="browse">
+        {!saved && !country && <PublicTrips embedded />}
         {!saved &&
           (country ? (
             <div className="row">

@@ -6,3 +6,7 @@ verify_jwt = false
 [functions.atlas-ai]
 # Uses the same mandatory Atlas Clerk signature and origin checks as sync.
 verify_jwt = false
+
+[functions.atlas-publication]
+# Public itinerary reads are anonymous; management and friend access verify Clerk in the function.
+verify_jwt = false
