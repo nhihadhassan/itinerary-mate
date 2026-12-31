@@ -9,6 +9,55 @@ import {
   photoId,
 } from "../src/traveller-photo-model.ts";
 
+import {
+  cropSquare,
+  initialPhotoCrop,
+  moveCrop,
+  zoomCrop,
+} from "../src/traveller-photo-crop-model.ts";
+
+test("avatar crop stays inside landscape and portrait images at all zoom levels", () => {
+  const landscape = { width: 320, height: 200 };
+  const portrait = { width: 200, height: 320 };
+  assert.deepEqual(cropSquare(landscape, initialPhotoCrop), {
+    x: 60,
+    y: 0,
+    size: 200,
+  });
+  assert.deepEqual(cropSquare(portrait, initialPhotoCrop), {
+    x: 0,
+    y: 60,
+    size: 200,
+  });
+  const zoomed = zoomCrop(landscape, initialPhotoCrop, 2);
+  assert.deepEqual(cropSquare(landscape, zoomed), { x: 110, y: 50, size: 100 });
+  const left = moveCrop(landscape, zoomed, 1000, 1000, 200);
+  assert.deepEqual(cropSquare(landscape, left), { x: 0, y: 0, size: 100 });
+  const right = moveCrop(landscape, zoomed, -1000, -1000, 200);
+  assert.deepEqual(cropSquare(landscape, right), { x: 220, y: 100, size: 100 });
+  const zoomedOut = zoomCrop(
+    portrait,
+    moveCrop(
+      portrait,
+      zoomCrop(portrait, initialPhotoCrop, 4),
+      1000,
+      1000,
+      200,
+    ),
+    0.25,
+  );
+  assert.deepEqual(cropSquare(portrait, zoomedOut), { x: 0, y: 0, size: 200 });
+  const anchored = zoomCrop(landscape, initialPhotoCrop, 2, {
+    x: 0.25,
+    y: 0.75,
+  });
+  assert.deepEqual(cropSquare(landscape, anchored), {
+    x: 85,
+    y: 75,
+    size: 100,
+  });
+});
+
 const photo =
   "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAgGBgcGBQgHBwcJCQgKDBQNDAsLDBkSEw8UHRofHh0aHBwgJC4nICIsIxwcKDcpLDAxNDQ0Hyc5PTgyPC4zNDL/2wBDAQkJCQwLDBgNDRgyIRwhMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjL/wAARCAAIAAgDASIAAhEBAxEB/8QAHwAAAQUBAQEBAQEAAAAAAAAAAAECAwQFBgcICQoL/8QAtRAAAgEDAwIEAwUFBAQAAAF9AQIDAAQRBRIhMUEGE1FhByJxFDKBkaEII0KxwRVS0fAkM2JyggkKFhcYGRolJicoKSo0NTY3ODk6Q0RFRkdISUpTVFVWV1hZWmNkZWZnaGlqc3R1dnd4eXqDhIWGh4iJipKTlJWWl5iZmqKjpKWmp6ipqrKztLW2t7i5usLDxMXGx8jJytLT1NXW19jZ2uHi4+Tl5ufo6erx8vP09fb3+Pn6/8QAHwEAAwEBAQEBAQEBAQAAAAAAAAECAwQFBgcICQoL/8QAtREAAgECBAQDBAcFBAQAAQJ3AAECAxEEBSExBhJBUQdhcRMiMoEIFEKRobHBCSMzUvAVYnLRChYkNOEl8RcYGRomJygpKjU2Nzg5OkNERUZHSElKU1RVVldYWVpjZGVmZ2hpanN0dXZ3eHl6goOEhYaHiImKkpOUlZaXmJmaoqOkpaanqKmqsrO0tba3uLm6wsPExcbHyMnK0tPU1dbX2Nna4uPk5ebn6Onq8vP09fb3+Pn6/9oADAMBAAIRAxEAPwDjqKKK+tPmz//Z";
 

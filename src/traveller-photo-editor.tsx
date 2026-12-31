@@ -1,7 +1,12 @@
 import { useState } from "react";
 import { Camera, ImagePlus } from "lucide-react";
 import { Face } from "./traveller-face";
-import { makeTravellerPhoto } from "./traveller-photo-image";
+import {
+  makeTravellerPhoto,
+  prepareTravellerPhoto,
+} from "./traveller-photo-image";
+import { TravellerPhotoCrop } from "./traveller-photo-crop";
+import { initialPhotoCrop, type PhotoCrop } from "./traveller-photo-crop-model";
 import { photoId, photoRecord } from "./traveller-photo-model";
 import type { GroupPerson } from "./traveller-model";
 import type { useTravellerPhotos } from "./traveller-photo-store";
@@ -18,7 +23,8 @@ export function TravellerPhotoEditor({
   back: () => void;
 }) {
   const record = photoRecord(photos.records, person);
-  const [draft, setDraft] = useState<string>();
+  const [source, setSource] = useState<HTMLImageElement>();
+  const [crop, setCrop] = useState<PhotoCrop>(initialPhotoCrop);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const label = person.self ? "Your photo" : person.name + "’s photo";
@@ -41,17 +47,28 @@ export function TravellerPhotoEditor({
   }
   return (
     <div className="traveller-photo-editor">
-      <div className="traveller-photo-preview">
-        <Face person={person} index={index} photo={draft ?? record?.photo} />
-        <span className="traveller-photo-preview-icon">
-          <Camera aria-hidden="true" />
-        </span>
-      </div>
+      {!source && (
+        <div className="traveller-photo-preview">
+          <Face person={person} index={index} photo={record?.photo} />
+          <span className="traveller-photo-preview-icon">
+            <Camera aria-hidden="true" />
+          </span>
+        </div>
+      )}
       <b className="traveller-photo-name">{label}</b>
-      <p className="traveller-help">
-        Choose a photo from your device. Atlas crops it to a square and saves a
-        compact thumbnail privately with your account.
-      </p>
+      {source ? (
+        <TravellerPhotoCrop
+          image={source}
+          crop={crop}
+          setCrop={setCrop}
+          disabled={busy}
+        />
+      ) : (
+        <p className="traveller-help">
+          Choose a photo, then position and zoom it before saving. Atlas saves a
+          compact thumbnail privately with your account.
+        </p>
+      )}
       {error && (
         <p role="alert" className="traveller-error">
           {error}
@@ -96,15 +113,30 @@ export function TravellerPhotoEditor({
         className="traveller-photo-form"
         onSubmit={(event) => {
           event.preventDefault();
-          if (draft && !busy) void save(draft);
+          if (source && !busy) {
+            try {
+              void save(makeTravellerPhoto(source, crop));
+            } catch (error) {
+              setError(
+                error instanceof Error
+                  ? error.message
+                  : "Could not save this crop.",
+              );
+            }
+          }
         }}
       >
+        {source && (
+          <button className="primary" disabled={busy || !photos.ready}>
+            Save photo
+          </button>
+        )}
         <label className="traveller-photo-choose">
           <ImagePlus aria-hidden="true" />
           <span>
             {busy
               ? "Preparing photo…"
-              : draft
+              : source
                 ? "Choose a different photo"
                 : "Choose photo"}
           </span>
@@ -120,7 +152,9 @@ export function TravellerPhotoEditor({
               setBusy(true);
               setError("");
               try {
-                setDraft(await makeTravellerPhoto(file));
+                const image = await prepareTravellerPhoto(file);
+                setSource(image);
+                setCrop(initialPhotoCrop);
               } catch (error) {
                 setError(
                   error instanceof Error
@@ -133,9 +167,11 @@ export function TravellerPhotoEditor({
             }}
           />
         </label>
-        <button className="primary" disabled={busy || !draft || !photos.ready}>
-          Save photo
-        </button>
+        {!source && (
+          <button className="primary" disabled>
+            Save photo
+          </button>
+        )}
         {record?.photo && (
           <button
             type="button"

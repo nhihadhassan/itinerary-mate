@@ -111,16 +111,18 @@ test("traveller photos can be uploaded, replaced and removed and persist on relo
       mimeType: "image/png",
       buffer: Buffer.from(data, "base64"),
     });
-    await expect(
-      editor.locator(".traveller-photo-preview img"),
-    ).toHaveAttribute("src", /^data:image\/jpeg;base64,/);
+    const preview = editor.getByRole("img", {
+      name: "Preview of cropped profile photo",
+    });
+    await expect(preview).toBeVisible();
     await expect
       .poll(() =>
-        editor
-          .locator(".traveller-photo-preview img")
-          .evaluate((img: HTMLImageElement) => img.naturalWidth),
+        preview.evaluate(
+          (canvas: HTMLCanvasElement) =>
+            canvas.getContext("2d")!.getImageData(200, 200, 1, 1).data[3],
+        ),
       )
-      .toBeGreaterThan(0);
+      .toBe(255);
     await expect(
       editor.getByRole("button", { name: "Save photo" }),
     ).toBeEnabled();
@@ -159,6 +161,139 @@ test("traveller photos can be uploaded, replaced and removed and persist on relo
   await group.getByRole("button", { name: "Close", exact: true }).click();
   await page.reload();
   await expect(page.locator(".traveller-strip img")).toHaveCount(1);
+});
+
+test("profile photo crop supports zoom, drag and keyboard positioning and saves the visible crop", async ({
+  page,
+}, testInfo) => {
+  await seed(page, overviewFixtures());
+  await page.goto("/trips/sol-upcoming/overview");
+  await page.getByRole("button", { name: "Manage group" }).click();
+  const group = page.getByRole("dialog", { name: "Travellers" });
+  await group.getByRole("button", { name: "Change photo for You" }).click();
+  const editor = page.getByRole("dialog", { name: "Profile photo" });
+  const data = await page.evaluate(() => {
+    const canvas = document.createElement("canvas");
+    canvas.width = 320;
+    canvas.height = 200;
+    const ctx = canvas.getContext("2d")!;
+    ctx.fillStyle = "#ec1818";
+    ctx.fillRect(0, 0, 110, 200);
+    ctx.fillStyle = "#18a818";
+    ctx.fillRect(110, 0, 100, 200);
+    ctx.fillStyle = "#1818e8";
+    ctx.fillRect(210, 0, 110, 200);
+    return canvas.toDataURL("image/png").split(",")[1];
+  });
+  await editor.getByLabel("Choose photo").setInputFiles({
+    name: "crop.png",
+    mimeType: "image/png",
+    buffer: Buffer.from(data, "base64"),
+  });
+  const frame = editor.getByRole("group", { name: "Photo crop" });
+  const preview = frame.getByRole("img", {
+    name: "Preview of cropped profile photo",
+  });
+  const slider = editor.getByRole("slider", { name: "Zoom" });
+  const pixel = () =>
+    preview.evaluate((canvas: HTMLCanvasElement) =>
+      Array.from(canvas.getContext("2d")!.getImageData(200, 200, 1, 1).data),
+    );
+  await expect(frame).toBeVisible();
+  await expect.poll(async () => (await pixel())[1]).toBeGreaterThan(140);
+  await expect(slider).toHaveValue("1");
+  await slider.press("End");
+  await expect(slider).toHaveValue("4");
+  await editor.getByRole("button", { name: "Zoom out" }).click();
+  await expect(slider).toHaveValue("3.75");
+  await editor.getByRole("button", { name: "Reset crop" }).click();
+  await expect(slider).toHaveValue("1");
+  if (testInfo.project.name === "desktop") {
+    const chrome = await page.context().newCDPSession(page);
+    const bounds = (await frame.boundingBox())!;
+    const centerX = bounds.x + bounds.width / 2;
+    const centerY = bounds.y + bounds.height / 2;
+    await chrome.send("Emulation.setTouchEmulationEnabled", {
+      enabled: true,
+      maxTouchPoints: 2,
+    });
+    try {
+      await chrome.send("Input.dispatchTouchEvent", {
+        type: "touchStart",
+        touchPoints: [
+          { x: centerX - 30, y: centerY, id: 0 },
+          { x: centerX + 30, y: centerY, id: 1 },
+        ],
+      });
+      await chrome.send("Input.dispatchTouchEvent", {
+        type: "touchMove",
+        touchPoints: [
+          { x: centerX - 60, y: centerY, id: 0 },
+          { x: centerX + 60, y: centerY, id: 1 },
+        ],
+      });
+      await chrome.send("Input.dispatchTouchEvent", {
+        type: "touchEnd",
+        touchPoints: [],
+      });
+      await expect
+        .poll(async () => Number(await slider.inputValue()))
+        .toBeGreaterThan(1.5);
+    } finally {
+      await chrome.send("Emulation.setTouchEmulationEnabled", {
+        enabled: false,
+      });
+      await chrome.detach();
+    }
+    await editor.getByRole("button", { name: "Reset crop" }).click();
+  }
+  for (let i = 0; i < 4; i++)
+    await editor.getByRole("button", { name: "Zoom in" }).click();
+  await expect(slider).toHaveValue("2");
+
+  // Drag on desktop/compact, and exercise the keyboard alternative in WebKit.
+  if (testInfo.project.name !== "phone") {
+    await frame.scrollIntoViewIfNeeded();
+    const dimensions = (await frame.boundingBox())!;
+    await page.mouse.move(
+      dimensions.x + dimensions.width * 0.18,
+      dimensions.y + dimensions.height / 2,
+    );
+    await page.mouse.down();
+    await page.mouse.move(
+      dimensions.x + dimensions.width * 0.93,
+      dimensions.y + dimensions.height / 2,
+      { steps: 8 },
+    );
+    await page.mouse.up();
+  } else {
+    for (let i = 0; i < 10; i++) await frame.press("Shift+ArrowRight");
+  }
+  await expect.poll(async () => (await pixel())[0]).toBeGreaterThan(190);
+  const expected = await pixel();
+  await page.screenshot({ path: testInfo.outputPath("crop-preview.png") });
+  await editor.getByRole("button", { name: "Save photo" }).click();
+  const saved = group
+    .getByRole("button", { name: "Change photo for You" })
+    .locator("img");
+  await expect(saved).toHaveCount(1);
+  const actual = await saved.evaluate(async (image: HTMLImageElement) => {
+    await image.decode();
+    const canvas = document.createElement("canvas");
+    canvas.width = canvas.height = image.naturalWidth;
+    const ctx = canvas.getContext("2d")!;
+    ctx.drawImage(image, 0, 0);
+    return Array.from(
+      ctx.getImageData(
+        Math.floor(canvas.width / 2),
+        Math.floor(canvas.height / 2),
+        1,
+        1,
+      ).data,
+    );
+  });
+  for (let i = 0; i < 3; i++)
+    expect(Math.abs(actual[i] - expected[i])).toBeLessThan(15);
 });
 
 test("day preview follows the space beside the map and retains four days", async ({
