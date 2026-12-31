@@ -78,12 +78,11 @@ test("travellers can be added, renamed and removed without an Atlas account", as
   await expect(strip).toContainText("2 people");
   await group.getByRole("button", { name: "Invite", exact: true }).click();
   await expect(
-    page.getByRole("dialog", { name: "Invite to plan" }),
-  ).toContainText("Sign in and enable sync");
-  await expect(
-    page.getByRole("button", { name: "Create invitation" }),
-  ).toBeDisabled();
-  await page.getByRole("button", { name: "Back to group" }).click();
+    page.getByRole("dialog", { name: "Trip privacy & sharing" }),
+  ).toContainText("Sign in and sync your trip");
+  await expect(page.getByRole("button", { name: "Sign in", exact: true })).toBeVisible();
+  await page.getByRole("dialog", { name: "Trip privacy & sharing" }).getByRole("button", { name: "Close" }).click();
+  await page.getByRole("button", { name: "Manage group" }).click();
   await expect(group).toBeVisible();
 });
 

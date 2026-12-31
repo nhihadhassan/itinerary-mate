@@ -134,8 +134,9 @@ export function Sharing({
   }
   return (
     <details>
-      <summary>Shared copies</summary>
-      <h3>Shared copies</h3>
+      <summary>Legacy shared copies</summary>
+      <h3>Legacy shared copies</h3>
+      <p>To invite friends or publish an itinerary, open the trip and choose Share trip.</p>
       <small>Your Atlas ID · {userId}</small>
       <p role="status">{message}</p>
       <button onClick={() => run(async () => "Refreshed")}>
@@ -159,20 +160,8 @@ export function Sharing({
                   {r.body?.deleted ? " · deleted" : ""}
                 </option>
               ))}
-            {data.trips
-              .filter(
-                (t) =>
-                  !t.deleted &&
-                  /^[a-f0-9-]{36}$/.test(t.id) &&
-                  !rows.some((r) => r.id === t.id),
-              )
-              .map((t) => (
-                <option key={t.id} value={t.id}>
-                  {t.title} · local
-                </option>
-              ))}
           </select>
-          {local && !remote?.broken && remote?.permission !== "viewer" && (
+          {local && remote && !remote.broken && remote.permission !== "viewer" && (
             <button onClick={() => push(local)}>Publish shared copy</button>
           )}
           {remote && !remote.broken && (
