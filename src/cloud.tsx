@@ -177,11 +177,13 @@ export function useSync(
       dirty || label === "On this device"
         ? setTimeout(refresh, 750)
         : undefined;
+    const remoteRefresh = window.setInterval(refresh, 60000);
     window.addEventListener("online", refresh);
     window.addEventListener("offline", offline);
     document.addEventListener("visibilitychange", refresh);
     return () => {
       clearTimeout(timer);
+      clearInterval(remoteRefresh);
       window.removeEventListener("online", refresh);
       window.removeEventListener("offline", offline);
       document.removeEventListener("visibilitychange", refresh);

@@ -1,3 +1,4 @@
+import { PublicationSettings } from "./publication";
 import {
   useEffect,
   useLayoutEffect,
@@ -849,6 +850,7 @@ export function Overview({ trip }: { trip: Trip }) {
               "overview-content" + (stage === "past" ? " overview-past" : "")
             }
           >
+            {trip.id !== "sample" && <PublicationSettings trip={trip} />}
             <Travellers trip={trip} />
             <div className="overview-jumps">
               <div>
