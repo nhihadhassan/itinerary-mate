@@ -7,22 +7,26 @@ import {
 } from "./traveller-photo-image";
 import { TravellerPhotoCrop } from "./traveller-photo-crop";
 import { initialPhotoCrop, type PhotoCrop } from "./traveller-photo-crop-model";
-import { photoId, photoRecord } from "./traveller-photo-model";
+import type { PhotoRecord } from "./traveller-photo-model";
 import type { GroupPerson } from "./traveller-model";
-import type { useTravellerPhotos } from "./traveller-photo-store";
 
 export function TravellerPhotoEditor({
   person,
   index,
-  photos,
+  record,
+  ready,
+  savePhoto,
+  resolvePhoto,
   back,
 }: {
   person: GroupPerson;
   index: number;
-  photos: ReturnType<typeof useTravellerPhotos>;
+  record?: PhotoRecord;
+  ready: boolean;
+  savePhoto: (photo: string | null) => Promise<boolean>;
+  resolvePhoto: (useLocal: boolean) => Promise<boolean>;
   back: () => void;
 }) {
-  const record = photoRecord(photos.records, person);
   const [source, setSource] = useState<HTMLImageElement>();
   const [crop, setCrop] = useState<PhotoCrop>(initialPhotoCrop);
   const [busy, setBusy] = useState(false);
@@ -31,7 +35,7 @@ export function TravellerPhotoEditor({
   async function save(value: string | null) {
     setBusy(true);
     setError("");
-    const saved = await photos.save(record?.id ?? photoId(person), value);
+    const saved = await savePhoto(value);
     setBusy(false);
     if (saved) back();
     else setError("Could not save the photo. Please try again.");
@@ -40,7 +44,7 @@ export function TravellerPhotoEditor({
     if (!record) return;
     setBusy(true);
     setError("");
-    const resolved = await photos.resolve(record.id, useLocal);
+    const resolved = await resolvePhoto(useLocal);
     setBusy(false);
     if (resolved) back();
     else setError("Could not resolve the photo. Please try again.");
@@ -76,11 +80,16 @@ export function TravellerPhotoEditor({
       )}
       {record?.conflict && (
         <div className="traveller-sync-note">
-          <small>This photo changed on another device.</small>
+          <small>This saved profile changed on another device.</small>
           <div className="traveller-photo-conflict">
             <div>
               <Face person={person} index={index} photo={record.photo} />
-              <small>This device</small>
+              <small>
+                {record.name && record.name !== record.conflict.name
+                  ? record.name + " · "
+                  : ""}
+                This device
+              </small>
             </div>
             <div>
               <Face
@@ -88,7 +97,12 @@ export function TravellerPhotoEditor({
                 index={index}
                 photo={record.conflict.photo}
               />
-              <small>Other device</small>
+              <small>
+                {record.conflict.name && record.name !== record.conflict.name
+                  ? record.conflict.name + " · "
+                  : ""}
+                Other device
+              </small>
             </div>
           </div>
           <div className="actions">
@@ -127,7 +141,7 @@ export function TravellerPhotoEditor({
         }}
       >
         {source && (
-          <button className="primary" disabled={busy || !photos.ready}>
+          <button className="primary" disabled={busy || !ready}>
             Save photo
           </button>
         )}
@@ -144,7 +158,7 @@ export function TravellerPhotoEditor({
             type="file"
             aria-label="Choose photo"
             accept="image/*"
-            disabled={busy || !photos.ready}
+            disabled={busy || !ready}
             onChange={async (event) => {
               const file = event.target.files?.[0];
               if (!file) return;

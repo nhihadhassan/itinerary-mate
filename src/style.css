@@ -3533,3 +3533,23 @@ dialog .traveller-photo-editor .traveller-photo-choose { margin:0; }
   .traveller-crop-help { font-size:12px; }
   .traveller-photo-form { gap:6px; }
 }
+
+/* Reusable traveller profiles use Atlas's existing group sheet and avatars. */
+.saved-traveller-picker { display:grid; gap:10px; }
+.saved-traveller-search { display:grid!important; gap:6px; margin:0!important; font-size:14px; font-weight:750; }
+.saved-traveller-search input { margin:0; }
+.saved-traveller-options { list-style:none; margin:0; padding:0; }
+.saved-traveller-options li+li { border-top:1px solid var(--line); }
+dialog .saved-traveller-option { display:flex!important; align-items:center; gap:12px; min-height:62px; margin:0!important; padding:8px 0; position:relative; cursor:pointer; }
+.saved-traveller-option b { flex:1; min-width:0; overflow-wrap:anywhere; font-size:16px; }
+.saved-traveller-option input[type=checkbox] { position:absolute; width:28px; height:28px; right:0; margin:0; opacity:0; cursor:pointer; }
+.saved-traveller-check { display:grid; place-items:center; width:26px; height:26px; flex:none; border:1.5px solid var(--line); border-radius:7px; color:var(--bg); pointer-events:none; }
+.saved-traveller-option input:checked + .saved-traveller-check { background:var(--blue); border-color:var(--blue); }
+.saved-traveller-option input:focus-visible + .saved-traveller-check { outline:2px solid var(--blue); outline-offset:3px; }
+.saved-traveller-option input:disabled:not(:checked) ~ .saved-traveller-check { opacity:.45; }
+.saved-traveller-check svg { width:18px; height:18px; }
+dialog .saved-traveller-picker .primary { margin-top:8px; }
+@media(max-width:699px) { .saved-traveller-option b { font-size:15px; } }
+.saved-traveller-selection { display:flex; align-items:center; justify-content:space-between; gap:10px; }
+.saved-traveller-selection small { color:var(--muted); font-size:13px; }
+.saved-traveller-selection button { font-size:14px; }

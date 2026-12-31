@@ -6,11 +6,25 @@ import {
   MoreHorizontal,
   Plus,
   UserPlus,
+  UsersRound,
 } from "lucide-react";
 import { Sheet, useAtlas } from "./context";
 import { Face } from "./traveller-face";
 import { TravellerPhotoEditor } from "./traveller-photo-editor";
-import { photoRecord } from "./traveller-photo-model";
+import {
+  directoryProfile,
+  photoId,
+  photoRecord,
+  readPhotos,
+  type PhotoRecord,
+} from "./traveller-photo-model";
+import { db } from "./store";
+import {
+  reusableTravellers,
+  sameTraveller,
+  type SavedTraveller,
+} from "./saved-traveller-model";
+import { SavedTravellerPicker } from "./saved-traveller-picker";
 import { useTravellerPhotos } from "./traveller-photo-store";
 import { uid, type Traveller, type Trip } from "./domain";
 import {
@@ -31,8 +45,17 @@ const roleText = {
 } as const;
 
 export function Travellers({ trip }: { trip: Trip }) {
-  const { account, personalCall, update, toast } = useAtlas();
+  const { account, personalCall, update, toast, data } = useAtlas();
   const photos = useTravellerPhotos(trip.id);
+  const directory = useTravellerPhotos(
+    trip.id === "sample" ? "sample" : "saved-travellers",
+    true,
+  );
+  const [cachedPhotos, setCachedPhotos] = useState<{
+    account: string;
+    records: Record<string, PhotoRecord>;
+  }>({ account, records: {} });
+  const [findingPhotos, setFindingPhotos] = useState(false);
   const callRef = useRef(personalCall);
   callRef.current = personalCall;
   const activeAccount = useRef(account);
@@ -42,9 +65,9 @@ export function Travellers({ trip }: { trip: Trip }) {
   const [loading, setLoading] = useState(connected);
   const [error, setError] = useState("");
   const [open, setOpen] = useState(false);
-  const [mode, setMode] = useState<"list" | "edit" | "invite" | "photo">(
-    "list",
-  );
+  const [mode, setMode] = useState<
+    "list" | "edit" | "invite" | "photo" | "saved"
+  >("list");
   const [selected, setSelected] = useState<GroupPerson>();
   const [menu, setMenu] = useState<string>();
   const [name, setName] = useState("");
@@ -57,6 +80,51 @@ export function Travellers({ trip }: { trip: Trip }) {
   const shared = group?.shared ? group : undefined;
   const roster = trip.travellers ?? shared?.travellers ?? noTravellers;
   const people = groupPeople(roster, account, group);
+  const savedPeople = reusableTravellers(
+    directory.records,
+    data.trips,
+    roster,
+    account,
+  );
+  const availableAvatars =
+    cachedPhotos.account === account ? cachedPhotos.records : {};
+  function profileFor(person: GroupPerson) {
+    const existing = directoryProfile(directory.records, person);
+    const fallbackId = photoId(person).replace(/^atlas:/, "atlas-");
+    return {
+      id: existing?.id ?? fallbackId,
+      name: person.self ? "You" : (existing?.name ?? person.name),
+      subject: person.subject ?? existing?.subject,
+    };
+  }
+  function displayedPhoto(person: GroupPerson) {
+    const profile = directoryProfile(directory.records, person);
+    return profile?.photoSet || profile?.conflict
+      ? profile
+      : photoRecord(photos.records, person);
+  }
+  function savedPhoto(person: SavedTraveller) {
+    return person.profile?.photoSet
+      ? person.profile
+      : availableAvatars[person.id];
+  }
+  async function remember(
+    person: GroupPerson,
+    seed = false,
+    legacy?: PhotoRecord,
+  ) {
+    const profile = profileFor(person);
+    return directory.saveProfile(
+      {
+        ...profile,
+        name: person.self ? "You" : seed ? profile.name : person.name,
+      },
+      legacy && !directoryProfile(directory.records, person)?.photoSet
+        ? legacy.photo
+        : undefined,
+      seed,
+    );
+  }
   const visibleFaces = people.length === 5 ? 5 : 4;
   const canEdit = shared?.role !== "viewer";
   const canInvite = !shared || shared.role === "owner";
@@ -170,6 +238,113 @@ export function Travellers({ trip }: { trip: Trip }) {
       localRoster(next);
     }
   }
+  function openSaved() {
+    setError("");
+    setMode("saved");
+    setFindingPhotos(true);
+    const previousTrips = data.trips;
+    void (async () => {
+      try {
+        const database = await db;
+        const entries = await Promise.all(
+          previousTrips.map(async (previous) => {
+            try {
+              return {
+                trip: previous,
+                photos: readPhotos(
+                  await database.get(
+                    "data",
+                    "traveller-photos:" + account + ":" + previous.id,
+                  ),
+                ),
+              };
+            } catch {
+              return { trip: previous, photos: [] };
+            }
+          }),
+        );
+        const ordered = entries.sort((a, b) =>
+          b.trip.date.localeCompare(a.trip.date),
+        );
+        const previousSelf = ordered.flatMap((entry) =>
+          entry.photos.filter((photo) => photo.id === "self"),
+        )[0];
+        if (
+          previousSelf &&
+          !directory.records.find((profile) => profile.id === "self")
+            ?.photoSet &&
+          activeAccount.current === account
+        ) {
+          await directory.saveProfile(
+            { id: "self", name: "You" },
+            previousSelf.photo,
+            true,
+          );
+        }
+        const records = Object.fromEntries(
+          savedPeople.flatMap((person) => {
+            if (person.profile?.photoSet) return [];
+            for (const entry of ordered) {
+              const previous = entry.trip.travellers?.find((p) =>
+                sameTraveller(p, person),
+              );
+              if (!previous) continue;
+              const record = photoRecord(entry.photos, {
+                ...previous,
+                listed: true,
+              });
+              if (record) return [[person.id, record] as const];
+            }
+            return [];
+          }),
+        );
+        if (activeAccount.current === account)
+          setCachedPhotos({ account, records });
+      } catch {
+        if (activeAccount.current === account)
+          setError("Some offline profile photos could not be opened.");
+      } finally {
+        if (activeAccount.current === account) setFindingPhotos(false);
+      }
+    })();
+  }
+  function addSaved(selected: SavedTraveller[]) {
+    if (
+      !canEdit ||
+      selected.some((person) =>
+        roster.some((existing) => sameTraveller(existing, person)),
+      ) ||
+      roster.length + selected.length > 50
+    )
+      return;
+    void run(async () => {
+      const travellers = selected.map((person) => ({
+        id: person.id,
+        name: person.name,
+        ...(person.subject ? { subject: person.subject } : {}),
+      }));
+      await saveRoster([...roster, ...travellers]);
+      let saved = true;
+      for (const person of selected) {
+        if (
+          !(await remember(
+            { ...person, listed: true },
+            true,
+            savedPhoto(person),
+          ))
+        )
+          saved = false;
+      }
+      back();
+      toast(
+        saved
+          ? selected.length === 1
+            ? "Saved traveller added"
+            : selected.length + " saved travellers added"
+          : "Travellers added. Some reusable photos could not be saved.",
+      );
+    });
+  }
   function edit(person?: GroupPerson) {
     setSelected(person);
     setName(person?.name ?? "");
@@ -237,7 +412,19 @@ export function Travellers({ trip }: { trip: Trip }) {
     const label = name.trim();
     if (!label || label.length > 100 || !canEdit) return;
     void run(async () => {
-      await saveRoster(namedRoster(label, selected?.subject));
+      const next = namedRoster(label, selected?.subject);
+      const person = next.find((p) =>
+        selected?.listed
+          ? p.id === selected.id
+          : !roster.some((old) => old.id === p.id),
+      );
+      await saveRoster(next);
+      if (person)
+        await remember(
+          { ...person, listed: true },
+          false,
+          photoRecord(photos.records, { ...person, listed: true }),
+        );
       back();
       toast(selected ? "Traveller updated" : "Traveller added");
     });
@@ -248,13 +435,16 @@ export function Travellers({ trip }: { trip: Trip }) {
     setMenu(undefined);
     void run(async () => {
       await saveRoster(roster.filter((p) => p.id !== person.id));
-      const photo = photoRecord(photos.records, person);
-      if (
-        (photo?.photo || photo?.conflict?.photo) &&
-        !(await photos.save(photo.id, null))
-      ) {
-        toast("Traveller removed. Their private photo could not be removed.");
-      } else toast("Traveller removed");
+      const remembered = await remember(
+        person,
+        true,
+        photoRecord(photos.records, person),
+      );
+      toast(
+        remembered
+          ? "Traveller removed from this trip"
+          : "Traveller removed. Their reusable profile could not be saved.",
+      );
     });
   }
   function changeRole(person: GroupPerson, next: "viewer" | "editor") {
@@ -356,6 +546,14 @@ export function Travellers({ trip }: { trip: Trip }) {
           ),
         }));
       }
+      const linkedTraveller = next.find((person) => person.subject === target);
+      if (linkedTraveller) {
+        await remember(
+          { ...linkedTraveller, listed: true },
+          false,
+          photoRecord(photos.records, { ...linkedTraveller, listed: true }),
+        );
+      }
       // Preserve the roster even if the invitation fails (for example an unapproved recipient).
       if (activeAccount.current !== account) throw Error("Sign in again.");
       try {
@@ -417,7 +615,7 @@ export function Travellers({ trip }: { trip: Trip }) {
                 key={person.id}
                 person={person}
                 index={index}
-                photo={photoRecord(photos.records, person)?.photo}
+                photo={displayedPhoto(person)?.photo}
               />
             ))}
             {people.length > visibleFaces && (
@@ -454,17 +652,19 @@ export function Travellers({ trip }: { trip: Trip }) {
         <Sheet
           key={mode + (code ? "-ready" : "")}
           title={
-            mode === "photo"
-              ? "Profile photo"
-              : mode === "edit"
-                ? selected
-                  ? "Edit traveller"
-                  : "Add traveller"
-                : mode === "invite"
-                  ? code
-                    ? "Invitation ready"
-                    : "Invite to plan"
-                  : "Travellers"
+            mode === "saved"
+              ? "Saved travellers"
+              : mode === "photo"
+                ? "Profile photo"
+                : mode === "edit"
+                  ? selected
+                    ? "Edit traveller"
+                    : "Add traveller"
+                  : mode === "invite"
+                    ? code
+                      ? "Invitation ready"
+                      : "Invite to plan"
+                    : "Travellers"
           }
           close={close}
         >
@@ -481,24 +681,39 @@ export function Travellers({ trip }: { trip: Trip }) {
                   Everyone travelling on this trip. Choose who can access the
                   shared plan. Tap a traveller’s avatar to change their photo.
                 </p>
-                {photos.failed && (
+                {(photos.failed || directory.failed) && (
                   <div className="traveller-error">
                     <p role="alert">Profile photos could not be opened.</p>
-                    <button className="blue" onClick={photos.retryRead}>
+                    <button
+                      className="blue"
+                      onClick={() => {
+                        photos.retryRead();
+                        directory.retryRead();
+                      }}
+                    >
                       Retry photo load
                     </button>
                   </div>
                 )}
-                {photos.status.includes("sync unavailable") && (
+                {(photos.status.includes("sync unavailable") ||
+                  directory.status.includes("sync unavailable")) && (
                   <div className="traveller-sync-note">
-                    <small>{photos.status}</small>{" "}
-                    <button className="blue" onClick={photos.retry}>
+                    <small>
+                      Saved profiles are on this device · sync unavailable
+                    </small>{" "}
+                    <button
+                      className="blue"
+                      onClick={() => {
+                        photos.retry();
+                        directory.retry();
+                      }}
+                    >
                       Retry photo sync
                     </button>
                   </div>
                 )}
-                {photos.records.some((record) => record.photo) &&
-                  photos.status === "Profile photos synced" && (
+                {directory.records.some((record) => record.photo) &&
+                  directory.status === "Profile photos synced" && (
                     <small
                       role="status"
                       className="traveller-photo-sync-status"
@@ -506,7 +721,8 @@ export function Travellers({ trip }: { trip: Trip }) {
                       Profile photos synced
                     </small>
                   )}
-                {photos.status === "Profile photos need review" && (
+                {(photos.status === "Profile photos need review" ||
+                  directory.status === "Profile photos need review") && (
                   <p className="traveller-sync-note">
                     Profile photos changed on another device. Tap the affected
                     avatar to review.
@@ -561,18 +777,18 @@ export function Travellers({ trip }: { trip: Trip }) {
                             "Change photo for " +
                             (person.self ? "You" : person.name)
                           }
-                          disabled={!photos.ready || busy}
+                          disabled={!directory.ready || busy}
                           onClick={() => openPhoto(person)}
                         >
                           <Face
                             person={person}
                             index={index}
-                            photo={photoRecord(photos.records, person)?.photo}
+                            photo={displayedPhoto(person)?.photo}
                           />
                           <span className="traveller-camera">
                             <Camera aria-hidden="true" />
                           </span>
-                          {photoRecord(photos.records, person)?.conflict && (
+                          {displayedPhoto(person)?.conflict && (
                             <span
                               className="traveller-photo-alert"
                               aria-label="Photo conflict"
@@ -697,6 +913,15 @@ export function Travellers({ trip }: { trip: Trip }) {
                     <Plus /> Add traveller
                   </button>
                 )}
+                {canEdit && roster.length < 50 && (
+                  <button
+                    className="blue traveller-secondary"
+                    disabled={busy}
+                    onClick={openSaved}
+                  >
+                    <UsersRound /> Reuse travellers
+                  </button>
+                )}
                 {canInvite && (
                   <button
                     className="blue traveller-secondary"
@@ -708,6 +933,16 @@ export function Travellers({ trip }: { trip: Trip }) {
                 )}
               </>
             )}
+            {mode === "saved" && (
+              <SavedTravellerPicker
+                people={savedPeople}
+                remaining={50 - roster.length}
+                busy={busy || findingPhotos}
+                getPhoto={(person) => savedPhoto(person)?.photo}
+                add={addSaved}
+                back={back}
+              />
+            )}
             {mode === "photo" && selected && (
               <TravellerPhotoEditor
                 person={selected}
@@ -715,7 +950,20 @@ export function Travellers({ trip }: { trip: Trip }) {
                   0,
                   people.findIndex((p) => p.id === selected.id),
                 )}
-                photos={photos}
+                record={displayedPhoto(selected)}
+                ready={directory.ready}
+                savePhoto={(value) =>
+                  directory.saveProfile(profileFor(selected), value)
+                }
+                resolvePhoto={(useLocal) => {
+                  const profile = directoryProfile(directory.records, selected);
+                  const legacy = photoRecord(photos.records, selected);
+                  return profile?.conflict
+                    ? directory.resolve(profile.id, useLocal)
+                    : legacy
+                      ? photos.resolve(legacy.id, useLocal)
+                      : Promise.resolve(false);
+                }}
                 back={back}
               />
             )}
