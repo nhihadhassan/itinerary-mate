@@ -44,6 +44,7 @@ import { download } from "./store";
 import { destinationLanguages, locales, groups } from "./phrases";
 import cities from "./cities.json";
 import { experienceFor } from "./guides";
+import { recapDayTitle, recapEntryTitle, recapHighlights } from "./recap";
 
 const GeographicMap = lazy(() =>
   import("./geographic-map").then((m) => ({ default: m.GeographicMap })),
@@ -732,6 +733,30 @@ export function Overview({ trip }: { trip: Trip }) {
             return e.time.slice(0, 5) >= localTime;
           })
       : undefined;
+  const recap = stage === "past" ? recapHighlights(trip) : [];
+  const recapSection = recap.length > 0 && (
+    <section id="highlights" className="overview-recap-highlights">
+      <h2>Trip highlights</h2>
+      <div className="overview-recap-cards">
+        {recap.map(({ entry, title }) => (
+          <Link
+            key={entry.id}
+            to={base + "?day=" + entry.day}
+            className="overview-recap-card"
+          >
+            {entryPhoto(entry) && (
+              <PlacePhoto thumbnail photo={entryPhoto(entry)} title={title} />
+            )}
+            <span>
+              <small>Day {entry.day}</small>
+              <b>{title}</b>
+            </span>
+            <ArrowUpRight aria-hidden="true" />
+          </Link>
+        ))}
+      </div>
+    </section>
+  );
   const highlights = (
     <section className="overview-highlights" id="highlights">
       <h2>{stage === "past" ? "Trip highlights" : "Places to see"}</h2>
@@ -818,7 +843,11 @@ export function Overview({ trip }: { trip: Trip }) {
             </div>
           </div>
           <TripViewSwitch base={base} selected="Overview" />
-          <main className="overview-content">
+          <main
+            className={
+              "overview-content" + (stage === "past" ? " overview-past" : "")
+            }
+          >
             <div className="overview-jumps">
               <div>
                 <a href="#itinerary">Itinerary</a>
@@ -887,26 +916,7 @@ export function Overview({ trip }: { trip: Trip }) {
                 </small>
               </div>
             )}
-            {stage === "past" && (
-              <>
-                <p className="overview-muted">
-                  {
-                    trip.items.filter(
-                      (e) => e.done && e.day > 0 && entryKind(e) === "place",
-                    ).length
-                  }{" "}
-                  confirmed visits ·{" "}
-                  {
-                    trip.items.filter(
-                      (e) => !e.done && e.day > 0 && entryKind(e) === "place",
-                    ).length
-                  }{" "}
-                  planned entries · {spent} recorded spending
-                  {spending.partial ? " (partial)" : ""}
-                </p>
-                {highlights}
-              </>
-            )}
+            {stage === "past" && recapSection}
             <div className="overview-grid">
               <section id="itinerary" ref={itineraryRef}>
                 <div className="overview-heading">
@@ -955,7 +965,11 @@ export function Overview({ trip }: { trip: Trip }) {
                             )}
                           </div>
                           <div>
-                            <b>{dayTitle(trip, d)}</b>
+                            <b>
+                              {stage === "past"
+                                ? recapDayTitle(trip, items, dayTitle(trip, d))
+                                : dayTitle(trip, d)}
+                            </b>
                             <small>
                               {items.length
                                 ? items
@@ -963,7 +977,7 @@ export function Overview({ trip }: { trip: Trip }) {
                                     .map(
                                       (e) =>
                                         (e.time ? clock(e.time) + " " : "") +
-                                        e.title +
+                                        recapEntryTitle(e) +
                                         (stage === "past" && e.done
                                           ? " ✓"
                                           : ""),
