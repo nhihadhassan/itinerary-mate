@@ -98,7 +98,10 @@ const lineLayout = {
   "line-join": "round" as const,
 };
 
-export function atlasMapStyle(dark: boolean): StyleSpecification {
+export function atlasMapStyle(
+  dark: boolean,
+  journey = false,
+): StyleSpecification {
   const p = dark ? night : day;
   const elevation: ExpressionSpecification = dark
     ? [
@@ -700,13 +703,24 @@ export function atlasMapStyle(dark: boolean): StyleSpecification {
         maxzoom: 15,
       },
     },
-    layers,
+    layers: journey
+      ? layers.filter(
+          (layer) =>
+            ![
+              "city-labels",
+              "village-labels",
+              "poi-labels",
+              "road-labels",
+              "peaks",
+            ].includes(layer.id),
+        )
+      : layers,
   };
 }
 
-export function illustratedLayer(dark: boolean): L.MaplibreGL {
+export function illustratedLayer(dark: boolean, journey = false): L.MaplibreGL {
   return maplibreGL({
-    style: atlasMapStyle(dark),
+    style: atlasMapStyle(dark, journey),
     attributionControl: false,
     interactive: false,
     canvasContextAttributes: { antialias: true },

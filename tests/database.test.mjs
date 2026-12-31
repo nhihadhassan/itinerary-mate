@@ -17,7 +17,7 @@ test("authenticated isolation, grant, replay, stale edits and revocation", async
         await db.query("select atlas.sync($1,$2,$3) as r", [
           key(x),
           action,
-          JSON.stringify({ planningVersion: 3, ...args }),
+          JSON.stringify({ planningVersion: 4, ...args }),
         ])
       ).rows[0].r;
     // An account that has not been approved is refused.
@@ -113,6 +113,36 @@ test("authenticated isolation, grant, replay, stale edits and revocation", async
     );
     await assert.rejects(
       sync("a", "save", { base: 1, snapshot, planningVersion: 2 }),
+      /Update Atlas/,
+    );
+
+    const tourMap = {
+      panels: [
+        {
+          title: "Main journey",
+          width: 900,
+          height: 620,
+          places: [
+            { id: "a", name: "Town A", point: [-77, -12], major: true },
+            { id: "b", name: "Town B", point: [-72, -13] },
+          ],
+          legs: [{ from: "a", to: "b", mode: "flight", bow: -0.3 }],
+        },
+      ],
+    };
+    await db.query("select atlas.validate_trip($1)", [
+      JSON.stringify({ ...body, tourMap }),
+    ]);
+    const badTour = structuredClone(tourMap);
+    badTour.panels[0].legs[0].to = "missing";
+    await assert.rejects(
+      db.query("select atlas.validate_trip($1)", [
+        JSON.stringify({ ...body, tourMap: badTour }),
+      ]),
+      /Invalid tour leg/,
+    );
+    await assert.rejects(
+      sync("a", "save", { base: 1, snapshot, planningVersion: 3 }),
       /Update Atlas/,
     );
 
@@ -273,7 +303,7 @@ test("personal overview records are account scoped, revision checked and exclude
         await db.query("select atlas.sync($1,$2,$3) as r", [
           actor,
           cmd,
-          JSON.stringify({ planningVersion: 3, ...args }),
+          JSON.stringify({ planningVersion: 4, ...args }),
         ])
       ).rows[0].r;
     for (const actor of ["user_owner", "user_editor", "user_viewer"]) {

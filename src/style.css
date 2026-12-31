@@ -3329,3 +3329,73 @@ body:has(.sheet-open) { padding-bottom:0; }
 /* Keep lower overview controls steady while the lazy map initializes. */
 .overview-map-loading,.overview-root #trip-map .geographic-map { min-height:calc(clamp(280px,29vw,470px) + 100px); }
 .overview-map-loading p { border-radius:12px; padding:20px; background:var(--sky); margin:0; min-height:clamp(280px,29vw,470px); }
+
+/* Named tour overview uses the same illustrated terrain as the detailed map. */
+.tour-overview { container-type: inline-size; min-width: 0; }
+.tour-panel-grid { display: grid; grid-template-columns: minmax(0,1fr); gap: 12px; }
+.tour-detail-grid { display: grid; gap: 12px; align-content: start; min-width: 0; }
+.tour-panel { min-width: 0; margin: 0; padding: 0; }
+.tour-detail-panel { border: 1px solid var(--line); padding: 8px; border-radius: 14px; background: var(--bg); }
+.tour-panel-heading { display: grid; gap: 2px; margin: 3px 4px 8px; }
+.tour-panel-heading strong { font-size: .96em; }
+.tour-panel-heading small { color: var(--muted); font-size: .72em; }
+.tour-overview .tour-panel .tour-canvas { height: clamp(340px, 64cqw, 620px); }
+.tour-overview .tour-detail-panel .tour-canvas { height: clamp(240px, 35cqw, 350px); }
+.tour-detail-panel .geo-layer-control > button, .tour-detail-panel .geo-zoom > button { width: 31px; height: 31px; min-height: 31px; }
+.tour-detail-panel .geo-canvas .geo-zoom { top: 48px; }
+.tour-detail-panel .geo-canvas .geo-credit { font-size: 8px; }
+.tour-detail-panel .geo-map-options { display: none; }
+.tour-main-panel .geo-map-options { margin: 5px 0; }
+.tour-panel .geo-map-options > button { display:none; }
+.tour-legend { display: flex; flex-wrap: wrap; gap: 8px 17px; margin: 12px 0 7px; font-size: .78em; }
+.tour-legend > span { display: inline-flex; gap: 4px; align-items: center; white-space: nowrap; }
+.tour-legend > span > svg { color: var(--blue); width: 30px; height: 12px; max-width: none; }
+.tour-legend-icon svg { width: 16px; height: 16px; }
+.tour-note { color: var(--muted); font-size: .72em; display: block; line-height: 1.45; }
+.tour-map-selection { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 8px 4px; font-size: .85em; }
+.tour-map-selection small { display: block; color: var(--muted); }
+.atlas-tour-point { display: grid; place-items: center; cursor: pointer; }
+.atlas-tour-dot { display: block; width: 11px; height: 11px; background: #101724; border: 2px solid #fffdf4; border-radius: 50%; box-shadow: 0 1px 3px #14182455; }
+.atlas-tour-dot.major { width: 17px; height: 17px; border: 3px solid #202bff; background:#fff; }
+.atlas-tour-dot.approximate { background: #fffdf4; border: 2px dashed #202bff; }
+.atlas-tour-dot.chosen { outline: 4px solid #202bff45; }
+.atlas-tour-label { pointer-events: none; overflow: visible; }
+.atlas-tour-label-text { display: block; line-height: 1.13; color: #141b22; text-shadow: 1px 1px #fffcf0,-1px 1px #fffcf0,1px -1px #fffcf0,-1px -1px #fffcf0,0 0 4px #fffcf0; font-family: Onest,sans-serif; white-space: nowrap; }
+.atlas-tour-label-text strong { display:block; font-weight: 800; }
+.atlas-tour-label-text small { display:block; margin-top:3px; color:#28323d; font-weight:600; }
+.atlas-tour-mode-icon { display:grid; place-items:center; pointer-events:none; }
+.atlas-tour-mode-icon span { display:grid; place-items:center; width:29px; height:29px; border: 1px solid #c7d5d7; border-radius:50%; background:#fffdf6; color:#17222e; box-shadow: 0 1px 3px #17222e24; }
+.atlas-tour-mode-icon svg { width:19px; height:19px; }
+.atlas-tour-arrow { display:grid; place-items:center; pointer-events:none; color:#202bff; }
+.atlas-tour-arrow span { display:block; font:900 25px/16px Arial,sans-serif; text-shadow: -1px -1px #fffcf0,1px 1px #fffcf0,-1px 1px #fffcf0,1px -1px #fffcf0; }
+[data-theme="dark"] .atlas-tour-label-text { color:#f6f7ff; text-shadow: 1px 1px #152536,-1px 1px #152536,1px -1px #152536,-1px -1px #152536,0 0 4px #152536; }
+[data-theme="dark"] .atlas-tour-label-text small { color:#dce4f1; }
+[data-theme="dark"] .atlas-tour-dot.major { border-color:#a2a8ff;background:#152536; }
+[data-theme="dark"] .atlas-tour-arrow { color:#a2a8ff; }
+[data-theme="dark"] .atlas-tour-mode-icon span { background:#172638;color:#f5f6ff;border-color:#5d6c86; }
+@container (min-width: 960px) {
+  .tour-panel-grid.with-details { grid-template-columns: minmax(0,1.7fr) minmax(0,1fr); }
+  .tour-panel-grid.with-details .tour-main-panel .tour-canvas { height: 600px; }
+  .tour-overview .tour-detail-panel .tour-canvas { height: 250px; }
+}
+@container (min-width: 610px) and (max-width: 959px) {
+  .tour-detail-grid { grid-template-columns: repeat(auto-fit,minmax(285px,1fr)); }
+}
+.tour-view-switch { display:flex; justify-content:flex-end; margin: 4px 0 8px; }
+.tour-view-switch button { font-size:.78em; min-height:34px; padding: 5px 12px; }
+
+/* The full detailed-map page has its own large canvas rule. Keep small
+   regional maps compact when the journey overlay is selected. */
+.planner.map-view > .geographic-map .tour-overview .tour-main-panel .tour-canvas {
+  height: clamp(340px, 60cqw, 620px);
+}
+.planner.map-view > .geographic-map .tour-overview .tour-detail-panel .tour-canvas {
+  height: 280px;
+}
+.overview-root .geographic-map .tour-overview .tour-detail-panel .tour-canvas {
+  height: 260px;
+}
+@container (min-width: 960px) {
+  .planner.map-view > .geographic-map .tour-overview .tour-panel-grid.single-detail .tour-main-panel .tour-canvas { height: 410px; }
+  .planner.map-view > .geographic-map .tour-overview .tour-panel-grid.single-detail .tour-detail-panel .tour-canvas { height: 320px; }
+}

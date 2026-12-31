@@ -1,3 +1,4 @@
+import { validTourMap } from "./tour-map-model.ts";
 import { validMapPoints, travelModes } from "./map-paths.ts";
 import {
   blank,
@@ -61,6 +62,7 @@ export function parseImport(raw: string): {
           "dayStarts",
           "journeyEstimates",
           "mapPaths",
+          "tourMap",
         ]) ||
         !id(t.id) ||
         ["sample", "new"].includes(t.id) ||
@@ -235,6 +237,7 @@ export function parseImport(raw: string): {
             .size !== t.mapPaths.length)
       )
         throw Error("Invalid saved map path");
+      if (t.tourMap !== undefined && !validTourMap(t.tourMap)) throw Error("Invalid tour map");
       if (!unique(t.items)) throw Error("Duplicate stop IDs");
       if (
         t.sync !== undefined &&
