@@ -87,6 +87,80 @@ test("travellers can be added, renamed and removed without an Atlas account", as
   await expect(group).toBeVisible();
 });
 
+test("traveller photos can be uploaded, replaced and removed and persist on reload", async ({
+  page,
+}) => {
+  const fixture = overviewFixtures();
+  fixture.trips[0].travellers = [{ id: "friend", name: "Alex Chen" }];
+  await seed(page, fixture);
+  await page.goto("/trips/sol-upcoming/overview");
+  const group = page.getByRole("dialog", { name: "Travellers" });
+  const editor = page.getByRole("dialog", { name: "Profile photo" });
+  const pick = async (color: string) => {
+    const data = await page.evaluate((color) => {
+      const canvas = document.createElement("canvas");
+      canvas.width = 200;
+      canvas.height = 160;
+      const context = canvas.getContext("2d")!;
+      context.fillStyle = color;
+      context.fillRect(0, 0, 200, 160);
+      return canvas.toDataURL("image/png").split(",")[1];
+    }, color);
+    await editor.getByLabel("Choose photo").setInputFiles({
+      name: "sample.png",
+      mimeType: "image/png",
+      buffer: Buffer.from(data, "base64"),
+    });
+    await expect(
+      editor.locator(".traveller-photo-preview img"),
+    ).toHaveAttribute("src", /^data:image\/jpeg;base64,/);
+    await expect
+      .poll(() =>
+        editor
+          .locator(".traveller-photo-preview img")
+          .evaluate((img: HTMLImageElement) => img.naturalWidth),
+      )
+      .toBeGreaterThan(0);
+    await expect(
+      editor.getByRole("button", { name: "Save photo" }),
+    ).toBeEnabled();
+  };
+  await page.getByRole("button", { name: "Manage group" }).click();
+  await group.getByRole("button", { name: "Change photo for You" }).click();
+  await pick("#1456a1");
+  await editor.getByRole("button", { name: "Save photo" }).click();
+  const self = group
+    .getByRole("button", { name: "Change photo for You" })
+    .locator("img");
+  await expect(self).toHaveCount(1);
+  const original = await self.getAttribute("src");
+  await group
+    .getByRole("button", { name: "Change photo for Alex Chen" })
+    .click();
+  await pick("#d44023");
+  await editor.getByRole("button", { name: "Save photo" }).click();
+  await expect(
+    group
+      .getByRole("button", { name: "Change photo for Alex Chen" })
+      .locator("img"),
+  ).toHaveCount(1);
+  await group.getByRole("button", { name: "Close", exact: true }).click();
+  await expect(page.locator(".traveller-strip img")).toHaveCount(2);
+  await page.reload();
+  await expect(page.locator(".traveller-strip img")).toHaveCount(2);
+  await page.getByRole("button", { name: "Manage group" }).click();
+  await group.getByRole("button", { name: "Change photo for You" }).click();
+  await pick("#409740");
+  await editor.getByRole("button", { name: "Save photo" }).click();
+  await expect(self).not.toHaveAttribute("src", original!);
+  await group.getByRole("button", { name: "Change photo for You" }).click();
+  await editor.getByRole("button", { name: "Remove photo" }).click();
+  await expect(self).toHaveCount(0);
+  await group.getByRole("button", { name: "Close", exact: true }).click();
+  await page.reload();
+  await expect(page.locator(".traveller-strip img")).toHaveCount(1);
+});
+
 test("day preview follows the space beside the map and retains four days", async ({
   page,
 }) => {
