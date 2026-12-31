@@ -408,7 +408,7 @@ function App() {
         <Route path="/trips/new" element={<NewTrip />} />
         <Route
           path="/trips/:id/:view?"
-          element={<Plan key={loc.pathname.split("/")[2]} />}
+          element={<Plan />}
         />
         <Route
           path="*"

@@ -1,3 +1,4 @@
+import { tripPath } from "./trip-url";
 import { useAuth, useClerk } from "@clerk/react";
 import { requestDraft, type AIDraft } from "./ai-draft";
 import { DestinationIcon } from "./destination-icon";
@@ -579,7 +580,7 @@ export function Customize() {
   function save() {
     if (!t) return;
     update({ trips: [t, ...data.trips] });
-    nav("/trips/" + t.id + (choice === "flexible" ? "/places" : "?day=1"));
+    nav(tripPath(t, [...data.trips, t]) + (choice === "flexible" ? "/places" : "?day=1"));
   }
   const changes = stops?.map((s, i) => (
     <button
@@ -777,7 +778,7 @@ export function AI() {
       })),
     };
     update({ trips: [trip, ...data.trips] });
-    nav("/trips/" + trip.id + "?day=1");
+    nav(tripPath(trip, [...data.trips, trip]) + "?day=1");
   }
   function suggest(again = false) {
     setDraft(undefined);

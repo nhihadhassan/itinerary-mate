@@ -20,7 +20,8 @@ import {
   Plus,
 } from "lucide-react";
 import { Scene } from "./art";
-import { Sheet } from "./context";
+import { Sheet, useAtlas } from "./context";
+import { tripPath } from "./trip-url";
 import {
   type Trip,
   type Entry,
@@ -615,7 +616,8 @@ export function Overview({ trip }: { trip: Trip }) {
     stage = tripStage(trip, now),
     duration = days(trip);
   const today = current(trip, now);
-  const base = "/trips/" + trip.id;
+  const { data } = useAtlas();
+  const base = tripPath(trip, data.trips);
   const nav = useNavigate();
   const [params] = useSearchParams();
   const sheet = params.has("phrases");

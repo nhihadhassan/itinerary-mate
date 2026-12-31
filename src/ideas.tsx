@@ -38,7 +38,8 @@ import {
   Check,
   type LucideIcon,
 } from "lucide-react";
-import { Sheet } from "./context";
+import { Sheet, useAtlas } from "./context";
+import { tripPath } from "./trip-url";
 import {
   days,
   dayAt,
@@ -237,6 +238,7 @@ function PlaceCard({
   priority?: (p: IdeaDetails["priority"]) => void;
   assign?: () => void;
 }) {
+  const { data } = useAtlas();
   const title = entry?.title || experience?.title || "Place";
   const saved = Boolean(entry && (!entry.day || entry.idea?.bookmarked));
   return (
@@ -324,7 +326,7 @@ function PlaceCard({
           {!!entry?.day && (
             <Link
               className="blue"
-              to={"/trips/" + trip.id + "?day=" + entry.day}
+              to={tripPath(trip, data.trips) + "?day=" + entry.day}
             >
               Day {entry.day} <ArrowRight />
             </Link>
@@ -345,6 +347,7 @@ export function DayIdeas({
   open: (entry: Entry) => void;
 }) {
   const navigate = useNavigate();
+  const { data } = useAtlas();
   const candidates = trip.items
     .filter(
       (i) =>
@@ -394,8 +397,7 @@ export function DayIdeas({
                 className={conflict ? "outline" : "primary"}
                 onClick={() =>
                   navigate(
-                    "/trips/" +
-                      trip.id +
+                    tripPath(trip, data.trips) +
                       "/places?day=" +
                       day +
                       "&place=" +
@@ -411,7 +413,7 @@ export function DayIdeas({
           );
         })}
       </div>
-      <Link className="primary" to={"/trips/" + trip.id + "/places?day=" + day}>
+      <Link className="primary" to={tripPath(trip, data.trips) + "/places?day=" + day}>
         Choose from Places <ArrowRight />
       </Link>
     </section>
@@ -442,6 +444,7 @@ export function IdeasBoard({
     );
   const [params] = useSearchParams();
   const navigate = useNavigate();
+  const { data } = useAtlas();
   const [tab, setTab] = useState(
     params.has("anchor") || params.has("place") ? "Saved places" : "Discover",
   );
@@ -1058,7 +1061,7 @@ export function IdeasBoard({
                   className="outline"
                   onClick={() => {
                     setDetail(undefined);
-                    navigate("/trips/" + trip.id + "?day=" + detailEntry.day);
+                    navigate(tripPath(trip, data.trips) + "?day=" + detailEntry.day);
                   }}
                 >
                   View Day {detailEntry.day}
