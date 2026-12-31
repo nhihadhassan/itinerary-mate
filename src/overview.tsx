@@ -595,7 +595,7 @@ function OverviewMap({
       window.removeEventListener("offline", update);
     };
   }, []);
-  if (!online) return <RouteSummary trip={trip} />;
+  if (!online && !trip.tourMap) return <RouteSummary trip={trip} />;
   return (
     <OverviewMapBoundary fallback={<RouteSummary trip={trip} />}>
       <Suspense

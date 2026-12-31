@@ -1,3 +1,4 @@
+import type { TourMap } from "./tour-map-model";
 import type { LocationPrecision, SavedMapPath } from "./map-paths";
 export type Stop = {
   name: string;
@@ -44,6 +45,7 @@ export type Route = {
 export type Trip = Route & {
   date: string;
   mapPaths?: SavedMapPath[];
+  tourMap?: TourMap;
   dayOrigins?: Record<number, string>;
   dayStarts?: Record<number, string>;
   journeyEstimates?: {

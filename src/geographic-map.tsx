@@ -15,6 +15,7 @@ import {
   isJapanRailRoute,
 } from "./map-locations";
 import { StreetMap, type Pin } from "./street-map";
+import { TourOverview, defaultTourMap } from "./tour-overview";
 import { lookupRequest, useMapGeocoding } from "./geocoding";
 import { MapPathEditor } from "./map-path-editor";
 import { coarseCoordinates, pathMatchesLeg } from "./map-paths";
@@ -40,6 +41,13 @@ export function GeographicMap({
   focusId?: string;
 }) {
   const [filter, setFilter] = useState<"all" | "day">(initialFilter);
+  const [mapStyle, setMapStyle] = useState<"journey" | "detailed">();
+  const tourMap = useMemo(() => trip.tourMap || defaultTourMap(trip), [trip]);
+  const showTour =
+    filter === "all" &&
+    !!tourMap &&
+    (mapStyle ?? (trip.tourMap || overview ? "journey" : "detailed")) ===
+      "journey";
   const [active, setActive] = useState("");
   const [focusRequest, requestFocus] = useState(0);
   useEffect(() => setActive(""), [day]);
@@ -75,15 +83,15 @@ export function GeographicMap({
   );
   const requests = useMemo(
     () =>
-      mapEntries.map((entry) => ({
+      (showTour ? [] : mapEntries).map((entry) => ({
         id: entry.id,
         request: lookupRequest(entry, trip),
       })),
-    [mapEntries, trip],
+    [mapEntries, trip, showTour],
   );
   const geocoded = useMapGeocoding(
     requests.flatMap(({ request }) => (request ? [request] : [])),
-    automatic,
+    automatic && !showTour,
     retry,
   );
   const lookupById = new Map(
@@ -238,8 +246,8 @@ export function GeographicMap({
     setActive(p.id);
     requestFocus((n) => n + 1);
   }
-  return (
-    <section className={"geographic-map" + (compact ? " compact-geo-map" : "")}>
+  const mapControls = (
+    <>
       <div className="trip-map-heading row">
         {!overview && <h2>{filter === "all" ? "Trip map" : "Day map"}</h2>}
         <div className="map-controls" aria-label="Map filters">
@@ -265,6 +273,31 @@ export function GeographicMap({
           </button>
         </div>
       </div>
+      {filter === "all" && tourMap && (
+        <div className="tour-view-switch">
+          <button
+            type="button"
+            className="outline"
+            onClick={() => setMapStyle(showTour ? "detailed" : "journey")}
+          >
+            {showTour ? "Detailed map" : "Journey overview"}
+          </button>
+        </div>
+      )}
+    </>
+  );
+  if (showTour && tourMap)
+    return (
+      <section
+        className={"geographic-map" + (compact ? " compact-geo-map" : "")}
+      >
+        {mapControls}
+        <TourOverview map={tourMap} scope={trip.id} />
+      </section>
+    );
+  return (
+    <section className={"geographic-map" + (compact ? " compact-geo-map" : "")}>
+      {mapControls}
       {compact && !shown.length ? (
         <p className="geo-empty-day">
           Add a place with an address to see it on the map.

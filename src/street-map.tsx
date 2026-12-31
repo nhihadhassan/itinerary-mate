@@ -20,6 +20,8 @@ import {
   type TravelMode,
 } from "./network-routes";
 import land from "./land.json";
+import { addTourOverlay } from "./tour-map-overlay";
+import type { TourPanel } from "./tour-map-model";
 
 export type Pin = {
   id: string;
@@ -64,6 +66,7 @@ export function StreetMap({
   routeScope = "map",
   focusZoom = 14,
   choose,
+  tourPanel,
 }: {
   pins: Pin[];
   active: string;
@@ -74,6 +77,7 @@ export function StreetMap({
   routeScope?: string;
   focusZoom?: number;
   choose: (pin: Pin) => void;
+  tourPanel?: TourPanel;
 }) {
   const canvas = useRef<HTMLDivElement>(null);
   const mapRef = useRef<L.Map | null>(null);
@@ -112,7 +116,14 @@ export function StreetMap({
     const map = mapRef.current;
     if (!map) return;
     const locations = pinsRef.current.map((p) => latLng(p.point));
-    if (locations.length)
+    if (tourPanel?.bounds) {
+      const [west, south, east, north] = tourPanel.bounds;
+      map.fitBounds(L.latLngBounds([south, west], [north, east]), {
+        padding: [12, 12],
+        maxZoom: 14,
+        animate: false,
+      });
+    } else if (locations.length)
       map.fitBounds(L.latLngBounds(locations), {
         padding: [50, 50],
         maxZoom: 14,
@@ -125,6 +136,7 @@ export function StreetMap({
     if (!canvas.current) return;
     const map = L.map(canvas.current, {
       zoomControl: false,
+      zoomSnap: tourPanel ? 0.25 : 1,
       minZoom: 1,
       maxZoom: 19,
       scrollWheelZoom: false,
@@ -231,7 +243,7 @@ export function StreetMap({
       if (disposed || !map) return;
       const pane = map.getPane("tilePane");
       if (pane) pane.style.zIndex = "450";
-      layer = illustratedLayer(darkRef.current);
+      layer = illustratedLayer(darkRef.current, Boolean(tourPanel));
       layer.addTo(map);
       vectorRef.current = layer;
       const gl = layer.getMaplibreMap();
@@ -273,7 +285,9 @@ export function StreetMap({
     import("./illustrated-map")
       .then(({ atlasMapStyle }) => {
         if (!disposed && vectorRef.current === layer)
-          layer.getMaplibreMap().setStyle(atlasMapStyle(dark));
+          layer
+            .getMaplibreMap()
+            .setStyle(atlasMapStyle(dark, Boolean(tourPanel)));
       })
       .catch(() => {});
     return () => {
@@ -445,7 +459,7 @@ export function StreetMap({
   useEffect(() => {
     const map = mapRef.current;
     const chosen = pinsRef.current.find((p) => p.id === active);
-    if (!map || !ready || !chosen) return;
+    if (!map || !ready || !chosen || tourPanel) return;
     map.setView(latLng(chosen.point), Math.max(map.getZoom(), focusZoom), {
       animate: false,
     });
@@ -454,6 +468,15 @@ export function StreetMap({
   useEffect(() => {
     const map = mapRef.current;
     if (!map || !ready) return;
+    if (tourPanel) {
+      const tourLayer = addTourOverlay(map, tourPanel, dark, active, (id) => {
+        const pin = pinsRef.current.find((p) => p.id === id);
+        if (pin) chooseRef.current(pin);
+      });
+      return () => {
+        tourLayer.remove();
+      };
+    }
     const layer = L.layerGroup().addTo(map);
     const groups: { pins: Pin[]; position: L.Point }[] = [];
     for (const pin of pins) {
@@ -553,12 +576,12 @@ export function StreetMap({
     return () => {
       layer.remove();
     };
-  }, [pins, active, ready, view, sequenceKey]);
+  }, [pins, active, ready, view, sequenceKey, tourPanel, dark]);
 
   return (
     <>
       <div
-        className="geo-canvas"
+        className={"geo-canvas" + (tourPanel ? " tour-canvas" : "")}
         data-map-mode={mode}
         data-map-theme={dark ? "dark" : "light"}
         data-map-zoom={mapRef.current?.getZoom() ?? 2}
@@ -623,32 +646,33 @@ export function StreetMap({
             <RotateCcw />
           </button>
         </div>
-        {(!!routedLegs.length ||
-          !!missingLegs.length ||
-          pins.some((p) => p.accuracy === "approximate" || p.city)) && (
-          <small className="geo-sequence-key">
-            {routeCount > 0 && (
-              <>
-                <span className="routed" /> Mapped route
-              </>
-            )}
-            {routeCount < routedLegs.length && (
-              <>
-                <span className="unrouted" /> Illustrative route
-              </>
-            )}
-            {missingLegs.length > 0 && (
-              <span className="geo-missing-key">
-                {missingLegs.length} missing connections
-              </span>
-            )}
-            {pins.some((p) => p.accuracy === "approximate" || p.city) && (
-              <>
-                <span className="approximate-key" /> Approximate pin
-              </>
-            )}
-          </small>
-        )}
+        {!tourPanel &&
+          (!!routedLegs.length ||
+            !!missingLegs.length ||
+            pins.some((p) => p.accuracy === "approximate" || p.city)) && (
+            <small className="geo-sequence-key">
+              {routeCount > 0 && (
+                <>
+                  <span className="routed" /> Mapped route
+                </>
+              )}
+              {routeCount < routedLegs.length && (
+                <>
+                  <span className="unrouted" /> Illustrative route
+                </>
+              )}
+              {missingLegs.length > 0 && (
+                <span className="geo-missing-key">
+                  {missingLegs.length} missing connections
+                </span>
+              )}
+              {pins.some((p) => p.accuracy === "approximate" || p.city) && (
+                <>
+                  <span className="approximate-key" /> Approximate pin
+                </>
+              )}
+            </small>
+          )}
         <small className="geo-credit">
           {mode === "offline" ? (
             "Natural Earth"
