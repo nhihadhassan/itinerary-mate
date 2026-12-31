@@ -12,7 +12,7 @@ export function Privacy() {
     <main className="legal">
       <a href="/">← Back to Atlas</a>
       <h1>Privacy policy</h1>
-      <p className="muted">Effective December 30, 2026</p>
+      <p className="muted">Effective December 31, 2026</p>
       <p>
         Atlas is a small, personal trip planner run by Nhihad Hassan for
         themself and invited friends. This page says what it keeps, where it
@@ -23,7 +23,7 @@ export function Privacy() {
       <h2>Without signing in</h2>
       <p>
         You can browse and plan without an account. Your trips, saved routes,
-        notes, addresses, imported backups, personal travel details, phrase practice and theme choice are stored in your
+        notes, addresses, traveller names, imported backups, personal travel details, phrase practice and theme choice are stored in your
         browser on your device. Atlas does not upload them.
       </p>
       <p>
@@ -48,7 +48,7 @@ export function Privacy() {
       <h2>Cloud sync</h2>
       <p>
         Sync is off until you turn it on for a device. It then uploads your
-        trips and saved routes, including dates, notes, addresses and deleted
+        trips and saved routes, including dates, notes, addresses, traveller names and any linked Atlas IDs, and deleted
         trips that are still in Recently deleted. They are stored with your
         account ID in a database hosted by Supabase. Ticket files and original
         backup files are not uploaded. Personal budgets, expenses, flight details, packing items, passport-country and visa review records, and phrase practice preferences are kept in your private account storage when sync is enabled. Other trip members cannot read this personal storage.
@@ -80,7 +80,7 @@ export function Privacy() {
       <p>
         A plan is shared only if you publish a shared copy and invite someone.
         People you invite can see the whole plan, including notes and addresses,
-        and editors can change it. Personal overview records are excluded from shared copies. You can revoke their access, but that cannot
+        and editors can change it. The shared traveller list includes the names you add and any Atlas IDs you link. Shared plan members can see who has access, and only the owner can invite, revoke or change access. Adding a traveller by name does not grant access. Personal overview records are excluded from shared copies. You can revoke their access, but that cannot
         remove copies they have already saved. Deleting a trip on your device
         does not by itself delete its shared copy. The owner can remove the
         shared cloud copy from Profile → Shared copies.

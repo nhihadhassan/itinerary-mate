@@ -44,6 +44,7 @@ import { download } from "./store";
 import { destinationLanguages, locales, groups } from "./phrases";
 import cities from "./cities.json";
 import { experienceFor } from "./guides";
+import { Travellers } from "./travellers";
 import { recapDayTitle, recapEntryTitle, recapHighlights } from "./recap";
 
 const GeographicMap = lazy(() =>
@@ -848,6 +849,7 @@ export function Overview({ trip }: { trip: Trip }) {
               "overview-content" + (stage === "past" ? " overview-past" : "")
             }
           >
+            <Travellers trip={trip} />
             <div className="overview-jumps">
               <div>
                 <a href="#itinerary">Itinerary</a>

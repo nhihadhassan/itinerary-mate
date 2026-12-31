@@ -33,6 +33,60 @@ async function seed(
     db.close();
   }, fixture);
 }
+test("travellers can be added, renamed and removed without an Atlas account", async ({
+  page,
+}) => {
+  await seed(page, overviewFixtures());
+  await page.goto("/trips/sol-upcoming/overview");
+  const strip = page.locator(".traveller-strip");
+  await expect(strip).toContainText("1 person");
+  await page.getByRole("button", { name: "Manage group" }).click();
+  await page.getByRole("button", { name: "Add traveller" }).click();
+  await page.getByLabel("Traveller name").fill("Alex Chen");
+  await page
+    .getByRole("button", { name: "Add traveller", exact: true })
+    .click();
+  await expect(page.getByRole("dialog", { name: "Travellers" })).toContainText(
+    "Alex Chen",
+  );
+  await expect(strip).toContainText("2 people");
+  await page.getByRole("button", { name: "Add traveller" }).click();
+  await page.getByLabel("Traveller name").fill("Jordan Lee");
+  await page
+    .getByRole("button", { name: "Add traveller", exact: true })
+    .click();
+  const group = page.getByRole("dialog", { name: "Travellers" });
+  await expect(group).toContainText("Jordan Lee");
+  await group.getByRole("button", { name: "Options for Alex Chen" }).click();
+  await group.getByRole("button", { name: "Rename" }).click();
+  await page.getByLabel("Traveller name").fill("Alexandra Chen");
+  await page.getByRole("button", { name: "Save changes" }).click();
+  await expect(group).toContainText("Alexandra Chen");
+  await group.getByRole("button", { name: "Close", exact: true }).click();
+  await expect(strip).toContainText("3 people");
+  await expect
+    .poll(() => page.evaluate(() => document.documentElement.dataset.saving))
+    .toBeUndefined();
+  await page.reload();
+  await expect(strip).toContainText("Alexandra");
+  await page.getByRole("button", { name: "Manage group" }).click();
+  await expect(group).toContainText("Jordan Lee");
+  await group.getByRole("button", { name: "Options for Jordan Lee" }).click();
+  page.once("dialog", (dialog) => dialog.accept());
+  await group.getByRole("button", { name: "Remove traveller" }).click();
+  await expect(group).not.toContainText("Jordan Lee");
+  await expect(strip).toContainText("2 people");
+  await group.getByRole("button", { name: "Invite", exact: true }).click();
+  await expect(
+    page.getByRole("dialog", { name: "Invite to plan" }),
+  ).toContainText("Sign in and enable sync");
+  await expect(
+    page.getByRole("button", { name: "Create invitation" }),
+  ).toBeDisabled();
+  await page.getByRole("button", { name: "Back to group" }).click();
+  await expect(group).toBeVisible();
+});
+
 test("day preview follows the space beside the map and retains four days", async ({
   page,
 }) => {

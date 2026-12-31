@@ -63,6 +63,7 @@ export function parseImport(raw: string): {
           "journeyEstimates",
           "mapPaths",
           "tourMap",
+          "travellers",
         ]) ||
         !id(t.id) ||
         ["sample", "new"].includes(t.id) ||
@@ -237,6 +238,18 @@ export function parseImport(raw: string): {
             .size !== t.mapPaths.length)
       )
         throw Error("Invalid saved map path");
+      if (t.travellers !== undefined) {
+        if (!Array.isArray(t.travellers) || t.travellers.length > 50 ||
+          t.travellers.some((person: any) =>
+            !person || typeof person !== "object" || Array.isArray(person) ||
+            !known(person, ["id", "name", "subject"]) ||
+            typeof person.id !== "string" || !/^[A-Za-z0-9_-]{1,120}$/.test(person.id) ||
+            typeof person.name !== "string" || !person.name.trim() || person.name.length > 100 ||
+            (person.subject !== undefined && (typeof person.subject !== "string" || !/^user_[a-zA-Z0-9]{1,80}$/.test(person.subject)))) ||
+          !unique(t.travellers) ||
+          new Set(t.travellers.filter((person: any) => !!person.subject).map((person: any) => person.subject)).size !== t.travellers.filter((person: any) => !!person.subject).length)
+          throw Error("Invalid travellers");
+      }
       if (t.tourMap !== undefined && !validTourMap(t.tourMap)) throw Error("Invalid tour map");
       if (!unique(t.items)) throw Error("Duplicate stop IDs");
       if (

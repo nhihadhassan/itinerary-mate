@@ -42,8 +42,10 @@ export type Route = {
   zone: string;
   ideas: string[];
 };
+export type Traveller = { id: string; name: string; subject?: string };
 export type Trip = Route & {
   date: string;
+  travellers?: Traveller[];
   mapPaths?: SavedMapPath[];
   tourMap?: TourMap;
   dayOrigins?: Record<number, string>;
