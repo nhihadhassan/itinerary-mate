@@ -64,6 +64,7 @@ test("Brazil: calendar, discovery, capture, day proposal and geographic map", as
   await page.getByRole("button", { name: "Apply proposed days" }).click();
   await expect(page.getByText("Choose from Places").first()).toBeVisible();
   await page.getByRole("link", { name: "Map", exact: true }).click();
+  await page.getByRole("button", { name: "Detailed map" }).click();
   await expect(
     page.getByRole("button", { name: "Show on map: Christ the Redeemer" }),
   ).toBeVisible();
@@ -75,6 +76,7 @@ test("Brazil: calendar, discovery, capture, day proposal and geographic map", as
   );
   await expect(page.getByText("Locations to resolve")).toBeVisible();
   await page.reload();
+  await page.getByRole("button", { name: "Detailed map" }).click();
   await expect(
     page.getByRole("button", { name: "Show on map: Christ the Redeemer" }),
   ).toBeVisible();
