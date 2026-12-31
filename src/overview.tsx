@@ -1,5 +1,6 @@
 import {
   useEffect,
+  useLayoutEffect,
   useState,
   useRef,
   lazy,
@@ -637,8 +638,61 @@ export function Overview({ trip }: { trip: Trip }) {
     exportRecovery,
   } = useTravelDetails(trip.id);
   const first = stage === "active" ? today : 1;
-  const start = expanded ? 1 : first;
-  const end = expanded ? duration : Math.min(duration, first + 4);
+  const minimumDays = Math.min(4, duration);
+  const previewStart = Math.min(first, duration - minimumDays + 1);
+  const [previewCount, setPreviewCount] = useState(minimumDays);
+  const itineraryRef = useRef<HTMLElement>(null);
+  const mapRef = useRef<HTMLElement>(null);
+  const start = expanded ? 1 : previewStart;
+  const end = expanded
+    ? duration
+    : Math.min(duration, start + Math.max(minimumDays, previewCount) - 1);
+  const showToggle = expanded || start > 1 || end < duration;
+
+  useLayoutEffect(() => {
+    const itinerary = itineraryRef.current;
+    const map = mapRef.current;
+    if (!itinerary || !map || sheet || expanded) return;
+
+    const measure = () => {
+      // Stacked columns have no adjacent space to fill.
+      if (
+        map.getBoundingClientRect().left <=
+        itinerary.getBoundingClientRect().left
+      ) {
+        setPreviewCount(minimumDays);
+        return;
+      }
+
+      // Measure the actual rows, including wrapped text and fixed commitments.
+      // Reveal them only during this synchronous layout measurement.
+      itinerary.dataset.measuring = "";
+      try {
+        const rows = Array.from(
+          itinerary.querySelectorAll(".overview-days > li"),
+        );
+        const toggle = itinerary.querySelector(".overview-day-toggle")!;
+        const mapBottom = map.getBoundingClientRect().bottom;
+        const allFit =
+          previewStart === 1 &&
+          rows[rows.length - 1]?.getBoundingClientRect().bottom <= mapBottom;
+        const limit =
+          mapBottom - (allFit ? 0 : toggle.getBoundingClientRect().height);
+        const fitting = rows.filter(
+          (row) => row.getBoundingClientRect().bottom <= limit,
+        ).length;
+        setPreviewCount(Math.max(minimumDays, fitting));
+      } finally {
+        delete itinerary.dataset.measuring;
+      }
+    };
+
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(map);
+    observer.observe(itinerary);
+    return () => observer.disconnect();
+  });
   const photos = trip.items
     .filter((e) => e.day > 0 && entryPhoto(e))
     .sort((a, b) =>
@@ -852,7 +906,7 @@ export function Overview({ trip }: { trip: Trip }) {
               </>
             )}
             <div className="overview-grid">
-              <section id="itinerary">
+              <section id="itinerary" ref={itineraryRef}>
                 <div className="overview-heading">
                   <h2>
                     {stage === "active"
@@ -865,18 +919,19 @@ export function Overview({ trip }: { trip: Trip }) {
                 </div>
                 <ol className="overview-days">
                   {Array.from(
-                    { length: end - start + 1 },
+                    { length: duration - start + 1 },
                     (_, i) => start + i,
                   ).map((d) => {
                     const items = ordered(trip, d);
                     return (
                       <li
                         key={d}
-                        className={
-                          stage === "active" && d === today
-                            ? "is-today"
-                            : undefined
-                        }
+                        className={[
+                          stage === "active" && d === today ? "is-today" : "",
+                          d > end ? "overview-preview-hidden" : "",
+                        ]
+                          .filter(Boolean)
+                          .join(" ")}
                       >
                         <Link to={base + "?day=" + d}>
                           <div className="overview-day-label">
@@ -927,16 +982,21 @@ export function Overview({ trip }: { trip: Trip }) {
                     );
                   })}
                 </ol>
-                {(duration > 5 || first > 1) && (
-                  <button className="blue" onClick={() => expand(!expanded)}>
-                    {expanded
-                      ? "Show fewer days"
-                      : "View all " + duration + " days"}{" "}
-                    <ChevronDown />
-                  </button>
-                )}
+                <button
+                  className={
+                    "blue overview-day-toggle" +
+                    (showToggle ? "" : " overview-preview-hidden")
+                  }
+                  onClick={() => expand(!expanded)}
+                  aria-expanded={expanded}
+                >
+                  {expanded
+                    ? "Show fewer days"
+                    : "View all " + duration + " days"}{" "}
+                  <ChevronDown />
+                </button>
               </section>
-              <section id="trip-map">
+              <section id="trip-map" ref={mapRef}>
                 <div className="overview-heading">
                   <h2>Trip map</h2>
                   <Link className="blue" to={base + "/map"}>

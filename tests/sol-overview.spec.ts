@@ -33,6 +33,46 @@ async function seed(
     db.close();
   }, fixture);
 }
+test("day preview follows the space beside the map and retains four days", async ({
+  page,
+}) => {
+  await seed(page, overviewFixtures());
+  await page.setViewportSize({ width: 1200, height: 900 });
+  await page.goto("/trips/sol-upcoming/overview");
+  await expect(page.locator("#trip-map")).toBeVisible();
+  const visibleDays = page.locator(".overview-days li:visible");
+
+  // Model a short map and then an additional map panel appearing.
+  const map = page.locator("#trip-map");
+  await map.evaluate((element) => {
+    element.style.height = "200px";
+  });
+  await expect(visibleDays).toHaveCount(4);
+  await map.evaluate((element) => {
+    element.style.height = "1500px";
+  });
+  await expect(visibleDays).toHaveCount(12);
+  await expect(
+    page.getByRole("button", { name: "View all 12 days" }),
+  ).toBeHidden();
+  await map.evaluate((element) => {
+    element.style.height = "200px";
+  });
+  await expect(visibleDays).toHaveCount(4);
+
+  await page.getByRole("button", { name: "View all 12 days" }).click();
+  await expect(visibleDays).toHaveCount(12);
+  await page.getByRole("button", { name: "Show fewer days" }).click();
+  await expect(visibleDays).toHaveCount(4);
+
+  await map.evaluate((element) => {
+    element.style.height = "1500px";
+  });
+  await expect(visibleDays).toHaveCount(12);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(visibleDays).toHaveCount(4);
+});
+
 test("adaptive overview, personal travel details, practice and offline access", async ({
   page,
   context,
@@ -55,16 +95,19 @@ test("adaptive overview, personal travel details, practice and offline access", 
             ? "Dreaming"
             : "Trip recap",
     );
-    await expect(page.locator(".overview-days li")).toHaveCount(5);
-    await page.getByRole("button", { name: "View all 12 days" }).click();
-    await expect(page.locator(".overview-days li")).toHaveCount(12);
+    const visibleDays = page.locator(".overview-days li:visible");
+    await expect.poll(() => visibleDays.count()).toBeGreaterThanOrEqual(4);
+    const viewAll = page.getByRole("button", { name: "View all 12 days" });
+    if (await viewAll.isVisible()) await viewAll.click();
+    await expect(visibleDays).toHaveCount(12);
     await expect(page.locator("#preparation details[open]")).toHaveCount(0);
     await expect
       .poll(() =>
         page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
       )
       .toBeTruthy();
-    await page.getByRole("button", { name: "Show fewer days" }).click();
+    const fewer = page.getByRole("button", { name: "Show fewer days" });
+    if (await fewer.isVisible()) await fewer.click();
     if (stage !== "undated")
       await page.screenshot({
         path: testInfo.outputPath(stage + ".png"),
