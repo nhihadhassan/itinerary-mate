@@ -1,0 +1,131 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { PGlite } from "@electric-sql/pglite";
+import { readdir, readFile } from "node:fs/promises";
+import { blank } from "../src/domain.ts";
+import {
+  reconcilePhotos,
+  validPhoto,
+  photoId,
+} from "../src/traveller-photo-model.ts";
+
+const photo =
+  "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAgGBgcGBQgHBwcJCQgKDBQNDAsLDBkSEw8UHRofHh0aHBwgJC4nICIsIxwcKDcpLDAxNDQ0Hyc5PTgyPC4zNDL/2wBDAQkJCQwLDBgNDRgyIRwhMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjL/wAARCAAIAAgDASIAAhEBAxEB/8QAHwAAAQUBAQEBAQEAAAAAAAAAAAECAwQFBgcICQoL/8QAtRAAAgEDAwIEAwUFBAQAAAF9AQIDAAQRBRIhMUEGE1FhByJxFDKBkaEII0KxwRVS0fAkM2JyggkKFhcYGRolJicoKSo0NTY3ODk6Q0RFRkdISUpTVFVWV1hZWmNkZWZnaGlqc3R1dnd4eXqDhIWGh4iJipKTlJWWl5iZmqKjpKWmp6ipqrKztLW2t7i5usLDxMXGx8jJytLT1NXW19jZ2uHi4+Tl5ufo6erx8vP09fb3+Pn6/8QAHwEAAwEBAQEBAQEBAQAAAAAAAAECAwQFBgcICQoL/8QAtREAAgECBAQDBAcFBAQAAQJ3AAECAxEEBSExBhJBUQdhcRMiMoEIFEKRobHBCSMzUvAVYnLRChYkNOEl8RcYGRomJygpKjU2Nzg5OkNERUZHSElKU1RVVldYWVpjZGVmZ2hpanN0dXZ3eHl6goOEhYaHiImKkpOUlZaXmJmaoqOkpaanqKmqsrO0tba3uLm6wsPExcbHyMnK0tPU1dbX2Nna4uPk5ebn6Onq8vP09fb3+Pn6/9oADAMBAAIRAxEAPwDjqKKK+tPmz//Z";
+
+test("photo changes reconcile independently and preserve a conflicting local edit", () => {
+  assert.ok(validPhoto(photo));
+  assert.equal(validPhoto("data:image/svg+xml;base64,AAAA"), false);
+  const local = [{ id: "self", photo, revision: 1, pending: true }];
+  const remote = [
+    { id: "self", photo: null, revision: 2 },
+    { id: "friend", photo, revision: 1 },
+  ];
+  const merged = reconcilePhotos(local, remote);
+  assert.equal(merged[0].photo, photo);
+  assert.deepEqual(merged[0].conflict, remote[0]);
+  assert.deepEqual(merged[1], remote[1]);
+  assert.deepEqual(
+    reconcilePhotos(local, [{ id: "self", photo, revision: 2 }]),
+    [{ id: "self", photo, revision: 2 }],
+  );
+  assert.equal(photoId({ id: "atlas:user_test", self: true }), "self");
+});
+
+test("private profile photo sync, revision checks, removal and sharing isolation", async () => {
+  const db = new PGlite();
+  try {
+    await db.exec(
+      "create role authenticated;create role anon;create role service_role",
+    );
+    for (const name of (await readdir("supabase/migrations")).sort())
+      await db.exec(await readFile("supabase/migrations/" + name, "utf8"));
+    const sync = async (actor, cmd, args = {}) =>
+      (
+        await db.query("select atlas.sync($1,$2,$3) as r", [
+          actor,
+          cmd,
+          JSON.stringify({ planningVersion: 5, ...args }),
+        ])
+      ).rows[0].r;
+    const owner = "user_photoowner",
+      viewer = "user_photoviewer";
+    for (const actor of [owner, viewer]) {
+      await db.query("insert into atlas.pilot values('atlas-clerk',$1)", [
+        actor,
+      ]);
+      await sync(actor, "connect");
+    }
+    const tripId = crypto.randomUUID();
+    const args = { tripId, personId: "self", base: 0, photo };
+    assert.deepEqual(await sync(owner, "photo_read", { tripId }), { rows: [] });
+    assert.deepEqual(await sync(owner, "photo_save", args), {
+      accepted: true,
+      revision: 1,
+      photo,
+    });
+    assert.deepEqual(await sync(owner, "photo_read", { tripId }), {
+      rows: [{ id: "self", revision: 1, photo }],
+    });
+    assert.deepEqual(await sync(viewer, "photo_read", { tripId }), {
+      rows: [],
+    });
+    await assert.rejects(
+      sync("user_unenrolled", "photo_read", { tripId }),
+      /enrolled/,
+    );
+    assert.deepEqual(
+      await sync(owner, "photo_save", { ...args, base: 0, photo: null }),
+      { accepted: false, revision: 1, photo },
+    );
+    await assert.rejects(
+      sync(owner, "photo_save", {
+        ...args,
+        base: 1,
+        photo: "data:image/svg+xml;base64,AAAA",
+      }),
+      /Invalid photo/,
+    );
+    await assert.rejects(
+      sync(owner, "photo_save", {
+        ...args,
+        base: 1,
+        photo: "data:image/jpeg;base64,AAAA",
+      }),
+      /Invalid photo/,
+    );
+    const body = { ...blank("Photo trip", 2, "", "UTC"), id: tripId };
+    await sync(owner, "write", {
+      pid: tripId,
+      base: 0,
+      op: crypto.randomUUID(),
+      payload: body,
+    });
+    const code = await sync(owner, "invite", {
+      pid: tripId,
+      payload: { subject: viewer, role: "viewer" },
+    });
+    await sync(viewer, "accept", { op: code });
+    assert.deepEqual((await sync(viewer, "list"))[0].body, body);
+    assert.deepEqual(await sync(viewer, "photo_read", { tripId }), {
+      rows: [],
+    });
+    assert.deepEqual(
+      await sync(owner, "photo_save", { ...args, base: 1, photo: null }),
+      { accepted: true, revision: 2, photo: null },
+    );
+    assert.deepEqual(await sync(owner, "photo_read", { tripId }), {
+      rows: [{ id: "self", revision: 2, photo: null }],
+    });
+    await db.exec("set role authenticated");
+    await assert.rejects(
+      sync(owner, "photo_read", { tripId }),
+      /permission denied/,
+    );
+    await assert.rejects(
+      db.query("select * from atlas.traveller_photo"),
+      /permission denied/,
+    );
+  } finally {
+    await db.close();
+  }
+});

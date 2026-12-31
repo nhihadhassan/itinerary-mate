@@ -1,10 +1,20 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import { ArrowRight, Copy, MoreHorizontal, Plus, UserPlus } from "lucide-react";
+import {
+  ArrowRight,
+  Camera,
+  Copy,
+  MoreHorizontal,
+  Plus,
+  UserPlus,
+} from "lucide-react";
 import { Sheet, useAtlas } from "./context";
+import { Face } from "./traveller-face";
+import { TravellerPhotoEditor } from "./traveller-photo-editor";
+import { photoRecord } from "./traveller-photo-model";
+import { useTravellerPhotos } from "./traveller-photo-store";
 import { uid, type Traveller, type Trip } from "./domain";
 import {
   groupPeople,
-  initials,
   sameRoster,
   type Group,
   type GroupPerson,
@@ -20,16 +30,9 @@ const roleText = {
   viewer: "Can view",
 } as const;
 
-function Face({ person, index }: { person: GroupPerson; index: number }) {
-  return (
-    <span aria-hidden="true" className={"traveller-face face-" + (index % 4)}>
-      {initials(person.name, person.self)}
-    </span>
-  );
-}
-
 export function Travellers({ trip }: { trip: Trip }) {
   const { account, personalCall, update, toast } = useAtlas();
+  const photos = useTravellerPhotos(trip.id);
   const callRef = useRef(personalCall);
   callRef.current = personalCall;
   const activeAccount = useRef(account);
@@ -39,7 +42,9 @@ export function Travellers({ trip }: { trip: Trip }) {
   const [loading, setLoading] = useState(connected);
   const [error, setError] = useState("");
   const [open, setOpen] = useState(false);
-  const [mode, setMode] = useState<"list" | "edit" | "invite">("list");
+  const [mode, setMode] = useState<"list" | "edit" | "invite" | "photo">(
+    "list",
+  );
   const [selected, setSelected] = useState<GroupPerson>();
   const [menu, setMenu] = useState<string>();
   const [name, setName] = useState("");
@@ -52,6 +57,7 @@ export function Travellers({ trip }: { trip: Trip }) {
   const shared = group?.shared ? group : undefined;
   const roster = trip.travellers ?? shared?.travellers ?? noTravellers;
   const people = groupPeople(roster, account, group);
+  const visibleFaces = people.length === 5 ? 5 : 4;
   const canEdit = shared?.role !== "viewer";
   const canInvite = !shared || shared.role === "owner";
   const divergent = Boolean(shared && !sameRoster(roster, shared.travellers));
@@ -171,6 +177,12 @@ export function Travellers({ trip }: { trip: Trip }) {
     setError("");
     setMode("edit");
   }
+  function openPhoto(person: GroupPerson) {
+    setSelected(person);
+    setMenu(undefined);
+    setError("");
+    setMode("photo");
+  }
   function invite(person?: GroupPerson) {
     setSelected(person);
     setName(person?.name ?? "");
@@ -236,7 +248,13 @@ export function Travellers({ trip }: { trip: Trip }) {
     setMenu(undefined);
     void run(async () => {
       await saveRoster(roster.filter((p) => p.id !== person.id));
-      toast("Traveller removed");
+      const photo = photoRecord(photos.records, person);
+      if (
+        (photo?.photo || photo?.conflict?.photo) &&
+        !(await photos.save(photo.id, null))
+      ) {
+        toast("Traveller removed. Their private photo could not be removed.");
+      } else toast("Traveller removed");
     });
   }
   function changeRole(person: GroupPerson, next: "viewer" | "editor") {
@@ -394,15 +412,20 @@ export function Travellers({ trip }: { trip: Trip }) {
         </div>
         <div className="traveller-overview">
           <div className="traveller-faces">
-            {people.slice(0, 4).map((person, index) => (
-              <Face key={person.id} person={person} index={index} />
+            {people.slice(0, visibleFaces).map((person, index) => (
+              <Face
+                key={person.id}
+                person={person}
+                index={index}
+                photo={photoRecord(photos.records, person)?.photo}
+              />
             ))}
-            {people.length > 4 && (
+            {people.length > visibleFaces && (
               <span
                 className="traveller-face traveller-overflow"
                 aria-hidden="true"
               >
-                +{people.length - 4}
+                +{people.length - visibleFaces}
               </span>
             )}
           </div>
@@ -431,15 +454,17 @@ export function Travellers({ trip }: { trip: Trip }) {
         <Sheet
           key={mode + (code ? "-ready" : "")}
           title={
-            mode === "edit"
-              ? selected
-                ? "Edit traveller"
-                : "Add traveller"
-              : mode === "invite"
-                ? code
-                  ? "Invitation ready"
-                  : "Invite to plan"
-                : "Travellers"
+            mode === "photo"
+              ? "Profile photo"
+              : mode === "edit"
+                ? selected
+                  ? "Edit traveller"
+                  : "Add traveller"
+                : mode === "invite"
+                  ? code
+                    ? "Invitation ready"
+                    : "Invite to plan"
+                  : "Travellers"
           }
           close={close}
         >
@@ -454,8 +479,39 @@ export function Travellers({ trip }: { trip: Trip }) {
                 <p className="traveller-intro">
                   {people.length} {people.length === 1 ? "person" : "people"} ·
                   Everyone travelling on this trip. Choose who can access the
-                  shared plan.
+                  shared plan. Tap a traveller’s avatar to change their photo.
                 </p>
+                {photos.failed && (
+                  <div className="traveller-error">
+                    <p role="alert">Profile photos could not be opened.</p>
+                    <button className="blue" onClick={photos.retryRead}>
+                      Retry photo load
+                    </button>
+                  </div>
+                )}
+                {photos.status.includes("sync unavailable") && (
+                  <div className="traveller-sync-note">
+                    <small>{photos.status}</small>{" "}
+                    <button className="blue" onClick={photos.retry}>
+                      Retry photo sync
+                    </button>
+                  </div>
+                )}
+                {photos.records.some((record) => record.photo) &&
+                  photos.status === "Profile photos synced" && (
+                    <small
+                      role="status"
+                      className="traveller-photo-sync-status"
+                    >
+                      Profile photos synced
+                    </small>
+                  )}
+                {photos.status === "Profile photos need review" && (
+                  <p className="traveller-sync-note">
+                    Profile photos changed on another device. Tap the affected
+                    avatar to review.
+                  </p>
+                )}
                 {loading && <small role="status">Checking plan access…</small>}
                 {connected && !loading && !group && (
                   <button className="blue" onClick={() => void refresh()}>
@@ -498,7 +554,33 @@ export function Travellers({ trip }: { trip: Trip }) {
                   {people.map((person, index) => (
                     <li key={person.id}>
                       <div className="traveller-person">
-                        <Face person={person} index={index} />
+                        <button
+                          type="button"
+                          className="traveller-photo-button"
+                          aria-label={
+                            "Change photo for " +
+                            (person.self ? "You" : person.name)
+                          }
+                          disabled={!photos.ready || busy}
+                          onClick={() => openPhoto(person)}
+                        >
+                          <Face
+                            person={person}
+                            index={index}
+                            photo={photoRecord(photos.records, person)?.photo}
+                          />
+                          <span className="traveller-camera">
+                            <Camera aria-hidden="true" />
+                          </span>
+                          {photoRecord(photos.records, person)?.conflict && (
+                            <span
+                              className="traveller-photo-alert"
+                              aria-label="Photo conflict"
+                            >
+                              !
+                            </span>
+                          )}
+                        </button>
                         <div className="traveller-person-name">
                           <b>{person.self ? "You" : person.name}</b>
                           <small>
@@ -625,6 +707,17 @@ export function Travellers({ trip }: { trip: Trip }) {
                   </button>
                 )}
               </>
+            )}
+            {mode === "photo" && selected && (
+              <TravellerPhotoEditor
+                person={selected}
+                index={Math.max(
+                  0,
+                  people.findIndex((p) => p.id === selected.id),
+                )}
+                photos={photos}
+                back={back}
+              />
             )}
             {mode === "edit" && (
               <form onSubmit={submitName} className="traveller-form">
