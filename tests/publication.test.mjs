@@ -156,7 +156,40 @@ test("publication defaults, guest isolation, live updates, friend links and acco
     const log = await manage("activity", { tripId: future.id });
     assert.equal(log[0].display_name, "Friend");
     assert.equal(log[0].after_entry.title, entry.title);
-    await manage("rotate_join", { tripId: future.id });
+    const replacement = await manage("rotate_join", { tripId: future.id });
+    const before = (await read("trip", { key: future.id }, friend)).items[0];
+    const moved = { ...entry, title: "Lunch in Rio", day: 2 };
+    assert.equal(
+      (
+        await collaborate(
+          "edit",
+          { key: future.id, entryId: "lunch", before, entry: moved },
+          friend,
+        )
+      ).accepted,
+      true,
+    );
+    const newEntry = (await read("trip", { key: future.id }, friend)).items[0];
+    assert.equal(newEntry.day, 2);
+    assert.equal(
+      (
+        await collaborate(
+          "edit",
+          { key: future.id, entryId: "lunch", before: newEntry, entry: null },
+          friend,
+        )
+      ).accepted,
+      true,
+    );
+    assert.deepEqual(
+      (await read("trip", { key: future.id }, friend)).items,
+      [],
+    );
+    const fullLog = await manage("activity", { tripId: future.id });
+    assert.equal(fullLog.length, 3);
+    assert.equal(fullLog[0].before_entry.title, moved.title);
+    assert.equal(fullLog[0].after_entry, null);
+    assert.equal(fullLog[1].after_entry.day, 2);
     await assert.rejects(
       collaborate("join", { key: access.joinCode }, stranger),
       /Invitation unavailable/,
@@ -176,7 +209,15 @@ test("publication defaults, guest isolation, live updates, friend links and acco
       (await read("trip", { key: future.id }, friend)).id,
       future.id,
     );
-    await manage("revoke", { tripId: future.id, subject: friend });
+    const revoked = await manage("revoke", {
+      tripId: future.id,
+      subject: friend,
+    });
+    assert.notEqual(revoked.joinCode, replacement.joinCode);
+    await assert.rejects(
+      collaborate("join", { key: replacement.joinCode }, friend),
+      /Invitation unavailable/,
+    );
     assert.equal(await read("trip", { key: future.id }, friend), null);
     await manage("visibility", { tripId: future.id, visibility: "public" });
     assert.equal((await read("trip", { key: "brazil2098" })).id, future.id);
@@ -184,7 +225,7 @@ test("publication defaults, guest isolation, live updates, friend links and acco
     assert.ok(
       (
         await sync("save", {
-          base: 2,
+          base: 4,
           snapshot: { ...snapshot, trips: [past, updated, undated] },
         })
       ).accepted,
@@ -196,7 +237,7 @@ test("publication defaults, guest isolation, live updates, friend links and acco
     assert.ok(
       (
         await sync("save", {
-          base: 3,
+          base: 5,
           snapshot: {
             ...snapshot,
             trips: [{ ...past, deleted: 1 }, future, undated],

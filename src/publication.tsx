@@ -112,7 +112,11 @@ export function PublicationSettings({ trip }: { trip: Trip }) {
       setSettings(
         await request<Settings>(cmd, { tripId: trip.id, ...args }, token),
       );
-      if (cmd !== "settings") say("Sharing updated.");
+      if (cmd === "revoke")
+        say(
+          "Member access revoked. Any active invitation link has been replaced.",
+        );
+      else if (cmd !== "settings") say("Sharing updated.");
     } catch (error) {
       say(error instanceof Error ? error.message : "Sharing is unavailable.");
     } finally {
@@ -361,6 +365,10 @@ export function PublicationSettings({ trip }: { trip: Trip }) {
                         </button>
                       )}
                       <h3>Trip members</h3>
+                      <p>
+                        Revoking a member also replaces any active invitation
+                        link.
+                      </p>
                       {settings.friends.length === 0 && (
                         <p>No friends have joined yet.</p>
                       )}
