@@ -3593,3 +3593,46 @@ dialog .saved-traveller-picker .primary { margin-top:8px; }
 .publication-activity div { font-size: .88rem; }
 .publication-activity div b { text-transform: capitalize; }
 .publication-activity p { margin: 3px 0; overflow-wrap: anywhere; }
+
+/* Shared itineraries use the same split composition as the trip overview. */
+.guest-overview-grid { align-items: start; }
+.guest-trip > section, .guest-overview-grid > section { margin-bottom: 0; }
+.guest-jumps.overview-jumps { margin-bottom: 0; justify-content: flex-start; }
+.guest-jumps.overview-jumps > a { margin-left: 0; color: var(--blue); }
+.guest-overview-grid #guest-days { grid-column: 1; grid-row: 1; }
+.guest-overview-grid #guest-route { grid-column: 2; grid-row: 1; }
+.guest-day summary { padding: 10px 0; }
+.guest-day summary:after { color: var(--blue); }
+.guest-trip .overview-photo { display: block; }
+.atlas-not-found { max-width: 1100px; margin: 32px auto; display: grid; grid-template-columns: 1fr 1fr; gap: 32px; align-items: center; }
+.atlas-not-found-art { position: relative; overflow: hidden; min-height: 340px; border-radius: 20px; background: var(--sky); display: grid; place-items: center; isolation: isolate; }
+.atlas-not-found-art > span { position: relative; z-index: 1; color: #fefaf6; font: 900 clamp(60px, 12vw, 150px)/1 Unbounded, sans-serif; text-shadow: 0 3px 24px #111b4d99; }
+.atlas-not-found-copy { display: grid; gap: 12px; justify-items: start; }
+.atlas-not-found-copy h1 { font-size: clamp(30px, 4vw, 56px); }
+.atlas-not-found-copy p { max-width: 36ch; }
+@media (max-width: 760px) {
+  .guest-overview-grid #guest-route, .guest-overview-grid #guest-days { grid-column: auto; grid-row: auto; }
+  .guest-overview-grid { display: flex; flex-direction: column; }
+  .guest-overview-grid > section { width: 100%; }
+  .guest-overview-grid #guest-days { order: -1; }
+  .atlas-not-found { grid-template-columns: 1fr; margin-top: 12px; gap: 22px; }
+  .atlas-not-found-art { min-height: 220px; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  dialog[open] > section { animation: atlas-panel-in 230ms cubic-bezier(.16,1,.3,1) both; }
+  dialog[open]::backdrop { animation: atlas-fade-in 180ms ease-out both; }
+  .guest-day[open] > :not(summary) { animation: atlas-panel-in 190ms cubic-bezier(.16,1,.3,1) both; }
+  .overview-photo, .publication-modes label, .primary, .outline { transition: transform 180ms cubic-bezier(.16,1,.3,1), background-color 180ms ease, border-color 180ms ease; }
+  .overview-photo:hover { transform: translateY(-3px); }
+  .atlas-not-found-art > span { animation: atlas-panel-in 500ms cubic-bezier(.16,1,.3,1) both; }
+  @keyframes atlas-fade-in { from { opacity: 0; } to { opacity: 1; } }
+  @keyframes atlas-panel-in { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .overview-hero-copy { animation: atlas-panel-in 300ms cubic-bezier(.16,1,.3,1) both; }
+  .guest-day summary::after { transition: transform 180ms cubic-bezier(.16,1,.3,1); }
+  .guest-day[open] summary::after { transform: rotate(180deg); }
+  .tour-panel .atlas-tour-dot { transition: outline-color 180ms ease, scale 180ms cubic-bezier(.16,1,.3,1); }
+  .tour-panel .atlas-tour-dot.chosen { scale: 1.12; }
+}

@@ -1,3 +1,7 @@
+import { TripHero, dayTitle } from "./trip-hero";
+import { NotFound } from "./not-found";
+import { entryPhoto, PlacePhoto } from "./experience-photos";
+import { recapHighlights } from "./recap";
 import { lazy, Suspense, useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { useAuth, useClerk, useUser } from "@clerk/react";
@@ -13,7 +17,7 @@ import {
   Plus,
   Pencil,
 } from "lucide-react";
-import { Art, Scene } from "./art";
+import { Art } from "./art";
 import { Sheet } from "./context";
 import {
   clock,
@@ -174,6 +178,11 @@ export function PublicationSettings({ trip }: { trip: Trip }) {
       <button className="outline" onClick={() => void copyLink(key, path)}>
         <Copy size={16} /> Copy link
       </button>
+      {path === "/shared/" && (
+        <Link className="blue" to={path + encodeURIComponent(key)} target="_blank" rel="noopener">
+          Preview guest view <ArrowRight size={16} />
+        </Link>
+      )}
     </div>
   );
   return (
@@ -665,18 +674,13 @@ export function GuestTrip({ tripKey }: { tripKey?: string }) {
     );
   if (!trip)
     return (
-      <main>
-        <h1>Trip unavailable</h1>
-        <p>This trip may be private or the link may have changed.</p>
+      <NotFound unavailable>
         {!isSignedIn && (
-          <button className="primary" onClick={() => openSignIn()}>
+          <button className="outline" onClick={() => openSignIn()}>
             Sign in if you were invited
           </button>
         )}
-        <p>
-          <Link to="/public-trips">Browse public trips</Link>
-        </p>
-      </main>
+      </NotFound>
     );
   async function saveEntry(
     entry: Pick<Entry, "day" | "title" | "time" | "address" | "note"> | null,
@@ -747,22 +751,8 @@ export function GuestTrip({ tripKey }: { tripKey?: string }) {
     </ul>
   );
   return (
-    <>
-      <div className="banner compact overview-hero">
-        <Scene country={trip.country} />
-        <div className="overview-hero-copy">
-          <b>{stage === "past" ? "Trip recap" : "Shared itinerary"}</b>
-          <h1>{trip.title}</h1>
-          <strong>
-            {trip.date
-              ? dateLabel(trip.date) +
-                " – " +
-                dateLabel(dayAt(trip.date, duration - 1))
-              : "Dates flexible"}{" "}
-            · {duration} days
-          </strong>
-        </div>
-      </div>
+    <div className="overview-root">
+      <TripHero trip={trip} />
       <main className="overview-content guest-trip">
         <div className="row">
           <small>
@@ -782,15 +772,67 @@ export function GuestTrip({ tripKey }: { tripKey?: string }) {
             </div>
           </section>
         ) : null}
-        <nav className="guest-jumps">
+        <div className="guest-jumps overview-jumps" role="navigation" aria-label="Itinerary sections">
           <a href="#guest-route">Trip map</a>
           <a href="#guest-days">Daily itinerary</a>
           {trip.items.some((i) => i.day === 0) && (
             <a href="#guest-ideas">Ideas</a>
           )}
-        </nav>
+        </div>
+        <div className="overview-grid guest-overview-grid">
+        <section id="guest-days">
+          <div className="overview-heading"><h2>Daily itinerary</h2><small>{duration} days</small></div>
+          {Array.from({ length: duration }, (_, i) => {
+            const day = i + 1,
+              entries = ordered(trip, day),
+              title = dayTitle(trip, day);
+            return (
+              <details
+                className="guest-day overview-day"
+                id={"guest-day-" + day}
+                key={day}
+                open={day === 1 ? true : undefined}
+              >
+                <summary>
+                  <span>
+                    Day {day}{" "}
+                    {trip.date && " · " + dateLabel(dayAt(trip.date, i))}
+                  </span>
+                  <strong>
+                    {stage === "past"
+                      ? recapDayTitle(trip, entries, title)
+                      : title}
+                  </strong>
+                  <small>{entries.length} {entries.length === 1 ? "stop" : "stops"}</small>
+                </summary>
+                {trip.dayOrigins?.[day] && (
+                  <p>Starting area · {trip.dayOrigins[day]}</p>
+                )}
+                {trip.dayStarts?.[day] && (
+                  <p>Start · {clock(trip.dayStarts[day])}</p>
+                )}
+                {entries.length ? (
+                  showEntries(entries)
+                ) : (
+                  <p>No activities scheduled.</p>
+                )}
+                {member && (
+                  <button
+                    className="outline"
+                    onClick={() => {
+                      setEditing({ day });
+                      setEditError("");
+                    }}
+                  >
+                    <Plus size={16} /> Add activity
+                  </button>
+                )}
+              </details>
+            );
+          })}
+        </section>
         <section id="guest-route">
-          <h2>Trip map</h2>
+          <div className="overview-heading"><h2>Trip map</h2></div>
           <div className="guest-stops">
             {trip.stops.map((s, i) => (
               <span key={i}>
@@ -827,56 +869,28 @@ export function GuestTrip({ tripKey }: { tripKey?: string }) {
             </div>
           )}
         </section>
-        <section id="guest-days">
-          <h2>Daily itinerary</h2>
-          {Array.from({ length: duration }, (_, i) => {
-            const day = i + 1,
-              entries = ordered(trip, day),
-              title = dayList(trip)[i] || trip.country;
-            return (
-              <details
-                className="guest-day"
-                key={day}
-                open={day === 1 ? true : undefined}
-              >
-                <summary>
-                  <span>
-                    Day {day}{" "}
-                    {trip.date && " · " + dateLabel(dayAt(trip.date, i))}
-                  </span>
-                  <strong>
-                    {stage === "past"
-                      ? recapDayTitle(trip, entries, title)
-                      : title}
-                  </strong>
-                  <small>{entries.length} stops</small>
-                </summary>
-                {trip.dayOrigins?.[day] && (
-                  <p>Starting area · {trip.dayOrigins[day]}</p>
-                )}
-                {trip.dayStarts?.[day] && (
-                  <p>Start · {clock(trip.dayStarts[day])}</p>
-                )}
-                {entries.length ? (
-                  showEntries(entries)
-                ) : (
-                  <p>No activities scheduled.</p>
-                )}
-                {member && (
-                  <button
-                    className="outline"
-                    onClick={() => {
-                      setEditing({ day });
-                      setEditError("");
-                    }}
-                  >
-                    <Plus size={16} /> Add activity
-                  </button>
-                )}
-              </details>
-            );
-          })}
-        </section>
+        </div>
+        {(() => {
+          const photos = stage === "past"
+            ? recapHighlights(trip).map(({ entry }) => entry).filter((entry) => entryPhoto(entry))
+            : trip.items.filter((entry) => entry.day > 0 && entryPhoto(entry)).slice(0, 8);
+          return photos.length ? (
+            <section className="overview-highlights">
+              <h2>{stage === "past" ? "Trip highlights" : "Places to see"}</h2>
+              <div className="overview-photos">
+                {photos.filter((entry) => entryPhoto(entry)).map((entry) => (
+                  <a key={entry.id} className="overview-photo" href={"#guest-day-" + entry.day} onClick={() => {
+                    const day = document.getElementById("guest-day-" + entry.day) as HTMLDetailsElement | null;
+                    if (day) day.open = true;
+                  }}>
+                    <PlacePhoto photo={entryPhoto(entry)} title={entry.title} />
+                    <span><b>{entry.title}</b><small>Day {entry.day}</small></span>
+                  </a>
+                ))}
+              </div>
+            </section>
+          ) : null;
+        })()}
         {trip.items.some((i) => i.day === 0) && (
           <section id="guest-ideas">
             <h2>Saved ideas</h2>
@@ -961,6 +975,6 @@ export function GuestTrip({ tripKey }: { tripKey?: string }) {
           </Sheet>
         )}
       </main>
-    </>
+    </div>
   );
 }

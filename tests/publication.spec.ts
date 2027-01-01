@@ -105,3 +105,14 @@ test("secret link works without sign in, unavailable trips are protected, invite
     page.getByRole("button", { name: "Create an account" }),
   ).toBeVisible();
 });
+
+test("shared itinerary uses the overview layout and branded error state", async ({ page }) => {
+  await page.goto("/shared/secret-link");
+  await expect(page.locator(".overview-hero-copy h1")).toHaveText("Shared Brazil");
+  await expect(page.locator(".guest-overview-grid #guest-days")).toBeVisible();
+  await expect(page.locator(".guest-overview-grid #guest-route")).toBeVisible();
+  await expect(page.locator('meta[property="og:image"]')).toHaveAttribute("content", "https://atlas.nhihadhassan.ca/share-card.png");
+  await page.goto("/missing-atlas-page");
+  await expect(page.getByRole("heading", { name: "Off the beaten path" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Explore Atlas" })).toBeVisible();
+});

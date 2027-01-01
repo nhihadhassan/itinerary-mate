@@ -1,3 +1,4 @@
+import { NotFound } from "./not-found";
 import { PublicTrips } from "./publication";
 import { tripPath } from "./trip-url";
 import { useAuth, useClerk } from "@clerk/react";
@@ -244,6 +245,7 @@ export function Discover({ saved = false }: { saved?: boolean }) {
       document.getElementById("results")?.scrollIntoView();
     }
   }
+  if (param && !country) return <NotFound />;
   return (
     <>
       {saved ? (
@@ -468,12 +470,7 @@ export function Preview() {
     [day, set] = useState(false),
     [index, select] = useState(-1);
   if (!r)
-    return (
-      <main>
-        <Back to="/" label="Explore" />
-        <h1>Route not found</h1>
-      </main>
-    );
+    return <NotFound />;
   return (
     <>
       <div className="banner">
@@ -561,12 +558,7 @@ export function Customize() {
     [choice, chooseStart] = useState<StartChoice>("planned"),
     [origins, setOrigins] = useState<Record<number, string>>({});
   if (!r)
-    return (
-      <main>
-        <Back to="/" label="Explore" />
-        <h1>Route not found</h1>
-      </main>
-    );
+    return <NotFound />;
   const stops = adjust(
     {
       ...r,
