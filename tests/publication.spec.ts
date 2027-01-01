@@ -68,7 +68,7 @@ test("unauthed public trip collection and direct itinerary with no editing", asy
   ).toBeVisible();
   await page.getByRole("link", { name: /Shared Brazil/ }).click();
   await expect(
-    page.getByRole("heading", { name: "Shared Brazil" }),
+    page.getByRole("heading", { name: "Shared Brazil", level: 1 }),
   ).toBeVisible();
   await expect(page.getByText("Read-only itinerary")).toBeVisible();
   await expect(page.getByText("Alex", { exact: true })).toBeVisible();
@@ -80,7 +80,7 @@ test("unauthed public trip collection and direct itinerary with no editing", asy
   );
   await page.goto("/trips/brazil2027/overview");
   await expect(
-    page.getByRole("heading", { name: "Shared Brazil" }),
+    page.getByRole("heading", { name: "Shared Brazil", level: 1 }),
   ).toBeVisible();
 });
 test("secret link works without sign in, unavailable trips are protected, invite requires an account", async ({
@@ -88,7 +88,7 @@ test("secret link works without sign in, unavailable trips are protected, invite
 }) => {
   await page.goto("/shared/secret-link");
   await expect(
-    page.getByRole("heading", { name: "Shared Brazil" }),
+    page.getByRole("heading", { name: "Shared Brazil", level: 1 }),
   ).toBeVisible();
   await page.goto("/trips/private-trip/overview");
   await expect(
@@ -109,10 +109,70 @@ test("secret link works without sign in, unavailable trips are protected, invite
 test("shared itinerary uses the overview layout and branded error state", async ({ page }) => {
   await page.goto("/shared/secret-link");
   await expect(page.locator(".overview-hero-copy h1")).toHaveText("Shared Brazil");
-  await expect(page.locator(".guest-overview-grid #guest-days")).toBeVisible();
-  await expect(page.locator(".guest-overview-grid #guest-route")).toBeVisible();
+  await expect(page.locator(".overview-grid #itinerary")).toBeVisible();
+  await expect(page.locator(".overview-grid #trip-map")).toBeVisible();
   await expect(page.locator('meta[property="og:image"]')).toHaveAttribute("content", "https://atlas.nhihadhassan.ca/share-card.png");
   await page.goto("/missing-atlas-page");
   await expect(page.getByRole("heading", { name: "Off the beaten path" })).toBeVisible();
   await expect(page.getByRole("link", { name: "Explore Atlas" })).toBeVisible();
+});
+
+test("guest can open a day, refresh the snapshot, and retain an open itinerary during a connection failure", async ({ page }) => {
+  await page.goto("/shared/secret-link");
+  await expect(page.getByText("Read-only itinerary")).toBeVisible();
+  await page.locator(".overview-days li").nth(1).getByRole("link").click();
+  await expect(page.locator("#guest-details select")).toHaveValue("2");
+  await page.getByRole("link", { name: "Previous day" }).click();
+  await expect(page.getByText("Meet at reception")).toBeVisible();
+  await page.route("**/functions/v1/atlas-publication", (route) => route.abort());
+  await page.getByRole("button", { name: "Refresh", exact: true }).click();
+  await expect(page.getByText("Refresh unavailable · Last viewed itinerary")).toBeVisible();
+  await expect(page.getByText("Meet at reception")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Add activity" })).toHaveCount(0);
+});
+
+test("shared route shares the owner's overview rows and preserves private controls", async ({ page }) => {
+  await page.goto("/shared/secret-link");
+  await expect(page.locator(".overview-days li").first()).toContainText("Rio hotel");
+  const guestRows = await page.locator(".overview-days li").allTextContents();
+  await page.evaluate(async (value) => {
+    const open = indexedDB.open("atlas-local", 2);
+    const db = await new Promise<IDBDatabase>((resolve, reject) => {
+      open.onsuccess = () => resolve(open.result);
+      open.onerror = () => reject(open.error);
+    });
+    const tx = db.transaction("data", "readwrite");
+    tx.objectStore("data").put({ trips: [value], saved: [], recent: [] }, "local");
+    await new Promise<void>((resolve, reject) => { tx.oncomplete = () => resolve(); tx.onerror = () => reject(tx.error); });
+    db.close();
+  }, trip);
+  await page.goto("/trips/brazil-trip/overview");
+  await expect(page.locator(".overview-days li").first()).toContainText("Rio hotel");
+  expect(await page.locator(".overview-days li").allTextContents()).toEqual(guestRows);
+  await expect(page.getByRole("button", { name: "Share trip" })).toBeVisible();
+  await page.goto("/shared/secret-link");
+  await expect(page.getByRole("button", { name: "Share trip" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Download offline copy" })).toBeVisible();
+});
+
+test("refresh replaces the shared snapshot and revoked access removes the displayed itinerary", async ({ page }) => {
+  await page.goto("/shared/secret-link");
+  await expect(page.getByText("Read-only itinerary")).toBeVisible();
+  let available = true;
+  await page.route("**/functions/v1/atlas-publication", (route) => route.fulfill({
+    status: 200,
+    headers: {
+      "access-control-allow-origin": "http://127.0.0.1:5318",
+      "access-control-allow-headers": "content-type,authorization",
+      "access-control-allow-methods": "POST,OPTIONS",
+    },
+    contentType: "application/json",
+    body: JSON.stringify(available ? { ...trip, items: [{ ...trip.items[0], note: "Updated meetup" }] } : null),
+  }));
+  await page.getByRole("button", { name: "Refresh", exact: true }).click();
+  await expect(page.getByText("Updated meetup")).toBeVisible();
+  available = false;
+  await page.getByRole("button", { name: "Refresh", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Trip unavailable" })).toBeVisible();
+  await expect(page.getByText("Updated meetup")).toHaveCount(0);
 });

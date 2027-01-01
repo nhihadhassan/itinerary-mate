@@ -2,6 +2,8 @@ import { NotFound } from "./not-found";
 import { createRoot } from "react-dom/client";
 import {
   Component,
+  lazy,
+  Suspense,
   useEffect,
   useLayoutEffect,
   useState,
@@ -32,8 +34,6 @@ import {
   MapPin,
   Download,
 } from "lucide-react";
-import { Discover, Surprise, AI, Preview, Customize } from "./discover";
-import { Trips, Plan, NewTrip } from "./plan";
 import {
   empty,
   read,
@@ -49,10 +49,21 @@ import { Privacy } from "./privacy";
 import "./style.css";
 import { ClerkProvider, useClerk } from "@clerk/react";
 import { CloudPanel, useSync } from "./cloud";
-import { GuestTrip, PublicTrips, JoinTrip } from "./publication";
 import { resolveTrip } from "./trip-url";
+const Discover = lazy(() => import("./discover").then((module) => ({ default: module.Discover })));
+const Surprise = lazy(() => import("./discover").then((module) => ({ default: module.Surprise })));
+const AI = lazy(() => import("./discover").then((module) => ({ default: module.AI })));
+const Preview = lazy(() => import("./discover").then((module) => ({ default: module.Preview })));
+const Customize = lazy(() => import("./discover").then((module) => ({ default: module.Customize })));
+const Trips = lazy(() => import("./plan").then((module) => ({ default: module.Trips })));
+const Plan = lazy(() => import("./plan").then((module) => ({ default: module.Plan })));
+const NewTrip = lazy(() => import("./plan").then((module) => ({ default: module.NewTrip })));
+const GuestTrip = lazy(() => import("./guest-trip").then((module) => ({ default: module.GuestTrip })));
+const PublicTrips = lazy(() => import("./publication").then((module) => ({ default: module.PublicTrips })));
+const JoinTrip = lazy(() => import("./publication").then((module) => ({ default: module.JoinTrip })));
+
 function Header({ cloud }: { cloud: ReturnType<typeof useSync> }) {
-  const { pathname: p, search } = useLocation(),
+  const { pathname: p, search, hash } = useLocation(),
     nav = useNavigate();
   const [dark, set] = useState(
     document.documentElement.dataset.theme === "dark",
@@ -74,6 +85,11 @@ function Header({ cloud }: { cloud: ReturnType<typeof useSync> }) {
     segment = undefined;
   }
   const inside = trip && p !== "/trips/new" && (trip === "/trips/sample" || !!resolveTrip(segment, data.trips));
+  const shared = /^\/shared\/[^/]+\/?$/.test(p) || Boolean(trip && !inside && p !== "/trips/new");
+  const sharedSection = hash === "#guest-details" ? "Plan"
+    : hash === "#trip-map" || hash === "#shared-map-expanded" ? "Map"
+    : hash === "#guest-ideas" ? "Places" : "Overview";
+  const sharedBase = p + search;
   const links = inside
     ? ([
         ["Trips", "/trips", BriefcaseBusiness],
@@ -81,6 +97,13 @@ function Header({ cloud }: { cloud: ReturnType<typeof useSync> }) {
         ["Plan", trip, Calendar],
         ["Map", trip + "/map", Map],
         ["Places", trip + "/places", MapPin],
+      ] as const)
+    : shared ? ([
+        ["Trips", "/public-trips", BriefcaseBusiness],
+        ["Overview", sharedBase + "#atlas-main", LayoutDashboard],
+        ["Plan", sharedBase + "#guest-details", Calendar],
+        ["Map", sharedBase + "#trip-map", Map],
+        ["Places", sharedBase + "#guest-ideas", MapPin],
       ] as const)
     : ([
         ["Explore", "/", Compass],
@@ -101,10 +124,10 @@ function Header({ cloud }: { cloud: ReturnType<typeof useSync> }) {
           <img src="/mark.svg" alt="" />
           atlas
         </Link>
-        <nav>
+        <nav aria-label="Main navigation" className={shared ? "shared-main-nav" : undefined}>
           {links.map(([label, to, I], i) => (
-            <span key={label} className={label === "Overview" ? "desktop-overview-link" : undefined}>
-              {((inside && label === "Map") || (!inside && i === 2)) && (
+            <span key={label} className={label === "Overview" && !shared ? "desktop-overview-link" : undefined}>
+              {((inside && label === "Map") || (!inside && !shared && i === 2)) && (
                 <button
                   aria-label="Add"
                   className="plus"
@@ -118,6 +141,10 @@ function Header({ cloud }: { cloud: ReturnType<typeof useSync> }) {
                   <I />
                   {label}
                 </button>
+              ) : shared ? (
+                <Link to={to} className={label === sharedSection ? "active" : undefined} aria-current={label === sharedSection ? "location" : undefined}>
+                  <I />{label}
+                </Link>
               ) : (
                 <NavLink
                   end
@@ -398,13 +425,16 @@ function App() {
       </main>
     );
   return (
-    <C.Provider value={{ data, update, toast, status, account: cloud.userId || (!cloud.isLoaded ? cloud.session?.subject : undefined) || "local", personalCall: cloud.userId && cloud.session?.subject === cloud.userId ? cloud.call : undefined }}>
+    <C.Provider value={{ data, update, toast, status, account: cloud.userId || (!cloud.isLoaded ? cloud.session?.subject : undefined) || "local", personalCall: cloud.userId && cloud.session?.subject === cloud.userId ? cloud.call : undefined, cloudBase: cloud.userId && cloud.session?.subject === cloud.userId ? cloud.session.base : undefined, cloudBusy: cloud.busy, syncNow: cloud.userId ? cloud.sync : undefined }}>
+      <a className="skip-to-content" href="#atlas-main" onClick={() => document.getElementById("atlas-main")?.focus()}>Skip to content</a>
       <Header cloud={cloud} />
       {status.startsWith("Unsaved") && (
         <div role="alert">
           {status} <button onClick={() => void flush()}>Retry saving</button>
         </div>
       )}
+      <div id="atlas-main" tabIndex={-1}>
+      <Suspense fallback={<main className="route-loading" role="status" aria-live="polite">Opening Atlas…</main>}>
       <Routes>
         <Route path="/" element={<Discover />} />
         <Route path="/public-trips" element={<PublicTrips />} />
@@ -424,6 +454,8 @@ function App() {
         />
         <Route path="*" element={<NotFound />} />
       </Routes>
+      </Suspense>
+      </div>
       {loc.pathname === "/" && (
         <footer className="siteFooter">
           <a href="/privacy">Privacy policy</a>
