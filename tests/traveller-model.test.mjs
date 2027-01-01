@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { blank } from "../src/domain.ts";
 import { parseImport } from "../src/transfer.ts";
-import { groupPeople, sameRoster } from "../src/traveller-model.ts";
+import { groupPeople, sameRoster, withOwnerTraveller } from "../src/traveller-model.ts";
 
 test("traveller roster round trips without assigning permissions to listed people", () => {
   const trip = {
@@ -53,4 +53,16 @@ test("traveller roster round trips without assigning permissions to listed peopl
       /Invalid travellers/,
     );
   }
+});
+
+
+test("the named shared owner replaces the implicit self without duplicating the group", () => {
+  const roster = ["Aroni", "Shafat", "Ashley", "Mahima"].map((name, i) => ({ id: String(i), name }));
+  const named = withOwnerTraveller(roster, "user_owner", "Nhihad", "owner");
+  assert.equal(named.length, 5);
+  assert.equal(named[0].name, "Nhihad");
+  assert.equal(groupPeople(named, "user_owner").length, 5);
+  assert.equal(groupPeople(named, "user_owner")[0].self, true);
+  assert.deepEqual(withOwnerTraveller(named, "user_owner", "Nhihad", "duplicate"), named);
+  assert.equal(withOwnerTraveller(named, "user_owner", "Nhihad Hassan", "duplicate")[0].id, "owner");
 });

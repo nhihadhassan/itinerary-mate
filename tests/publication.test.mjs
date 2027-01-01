@@ -50,7 +50,7 @@ test("publication defaults, guest isolation, live updates, friend links and acco
       ...blank("Japan", 2, "2020-03-01", "Asia/Tokyo"),
       id: "japan-past",
       country: "Japan",
-      travellers: [{ id: "person", name: "Friend", subject: friend }],
+      travellers: [{ id: "person", name: "Friend", subject: friend }, { id: "organiser", name: "Owner", subject: owner }],
       items: [
         {
           id: "hotel",
@@ -78,6 +78,7 @@ test("publication defaults, guest isolation, live updates, friend links and acco
     assert.equal(published.items[0].address, "Hotel address");
     assert.equal(published.travellers[0].name, "Friend");
     assert.equal(published.travellers[0].subject, undefined);
+    assert.deepEqual(published.travellers[1], { id: "guest-2", name: "Owner" });
     assert.equal(await read("trip", { key: future.id }), null);
     assert.equal(await read("trip", { key: undated.id }), null);
     assert.equal(

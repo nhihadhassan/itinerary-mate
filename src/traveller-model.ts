@@ -31,6 +31,22 @@ export const sameRoster = (a: Traveller[], b: Traveller[]) =>
     );
   });
 
+// The organiser has an implicit owner row until they choose a shared name.
+export function withOwnerTraveller(
+  roster: Traveller[],
+  subject: string,
+  name: string,
+  id: string,
+): Traveller[] {
+  const existing = roster.find((person) => person.subject === subject);
+  if (existing)
+    return roster.map((person) =>
+      person.id === existing.id ? { ...person, name } : person,
+    );
+  if (roster.length >= 50) return roster;
+  return [{ id, name, subject }, ...roster];
+}
+
 export function groupPeople(
   roster: Traveller[],
   account: string,
