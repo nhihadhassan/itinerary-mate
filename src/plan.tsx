@@ -1,3 +1,4 @@
+import { NotFound } from "./not-found";
 import { GuestTrip, PublicationSettings, JoinedTrips } from "./publication";
 import { Overview, TripViewSwitch, useClock } from "./overview";
 import { JourneyEstimateForm } from "./journey-estimate";
@@ -468,6 +469,7 @@ export function Plan() {
       navigate(tripPath(t, data.trips) + (view ? "/" + view : "") + search + hash, { replace: true });
     }
   }, [canonical, id, t, data.trips, view, search, hash, navigate]);
+  if (view && !["overview", "today", "map", "places"].includes(view)) return <NotFound />;
   if (!t) return <GuestTrip tripKey={id} />;
   if (t.deleted)
     return (

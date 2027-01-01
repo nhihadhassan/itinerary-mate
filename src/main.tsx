@@ -1,3 +1,4 @@
+import { NotFound } from "./not-found";
 import { createRoot } from "react-dom/client";
 import {
   Component,
@@ -66,7 +67,13 @@ function Header({ cloud }: { cloud: ReturnType<typeof useSync> }) {
     }
   }, [cloud.userId]);
   const trip = p.match(/^\/trips\/([^/]+)/)?.[0];
-  const inside = trip && p != "/trips/new" && (trip === "/trips/sample" || !!resolveTrip(decodeURIComponent(trip.split("/")[2]), data.trips));
+  let segment = trip?.split("/")[2];
+  try {
+    if (segment) segment = decodeURIComponent(segment);
+  } catch {
+    segment = undefined;
+  }
+  const inside = trip && p !== "/trips/new" && (trip === "/trips/sample" || !!resolveTrip(segment, data.trips));
   const links = inside
     ? ([
         ["Trips", "/trips", BriefcaseBusiness],
@@ -142,7 +149,7 @@ function Header({ cloud }: { cloud: ReturnType<typeof useSync> }) {
             aria-label="Account"
             onClick={() => show(true)}
           >
-            N
+            <UserRound aria-hidden="true" />
           </button>
         </div>
       </header>
@@ -415,17 +422,7 @@ function App() {
           path="/trips/:id/:view?"
           element={<Plan />}
         />
-        <Route
-          path="*"
-          element={
-            <main>
-              <h1>Page not found</h1>
-              <Link to="/" className="blue">
-                Explore
-              </Link>
-            </main>
-          }
-        />
+        <Route path="*" element={<NotFound />} />
       </Routes>
       {loc.pathname === "/" && (
         <footer className="siteFooter">
@@ -464,33 +461,62 @@ if (import.meta.env.PROD && "serviceWorker" in navigator) {
   if (document.readyState === "complete") start();
   else window.addEventListener("load", start, { once: true });
 }
-// A new version waits until the person asks for it, so nothing reloads mid-edit.
+// Activate automatically when the current page has no pending local writes or editor.
 async function register() {
   const registration = await navigator.serviceWorker.register("/sw.js");
+  let activating = false;
+  let timer: number | undefined;
+  const safe = () =>
+    !document.documentElement.dataset.saving &&
+    !document.documentElement.dataset.personalSaving &&
+    !document.querySelector("dialog[open], form:not(.search)")
+    && !location.pathname.startsWith("/customize/")
+    && location.pathname !== "/plan/new"
+    && location.pathname !== "/trips/new" &&
+    !document.activeElement?.matches("input, textarea, select, [contenteditable=true]");
+  const reloadWhenSafe = () => {
+    if (safe()) location.reload();
+    else window.setTimeout(reloadWhenSafe, 1000);
+  };
+  const controlled = Boolean(navigator.serviceWorker.controller);
+  navigator.serviceWorker.addEventListener("controllerchange", () => {
+    if (controlled) reloadWhenSafe();
+  });
   const offer = () => {
     const next = registration.waiting;
-    if (!next || !navigator.serviceWorker.controller) return;
-    if (document.querySelector(".updateBar")) return;
-    const bar = document.createElement("button");
-    bar.className = "updateBar";
+    if (!next || !navigator.serviceWorker.controller || activating) return;
+    let bar = document.querySelector<HTMLButtonElement>(".updateBar");
+    if (!bar) {
+      bar = document.createElement("button");
+      bar.className = "updateBar";
+      document.body.prepend(bar);
+    }
     bar.textContent = "New version ready · Reload";
-    bar.onclick = () => {
-      if (document.documentElement.dataset.saving || document.documentElement.dataset.personalSaving) {
-        alert(
-          "Finish saving or export your unsaved plans before updating Atlas.",
-        );
+    const activate = () => {
+      if (!safe() || document.visibilityState !== "visible" || activating) {
+        window.clearTimeout(timer);
+        timer = window.setTimeout(activate, 1000);
         return;
       }
-      navigator.serviceWorker.addEventListener("controllerchange", () =>
-        location.reload(),
-      );
+      activating = true;
+      bar.textContent = "Updating Atlas…";
       next.postMessage("update");
     };
-    document.body.prepend(bar);
+    bar.onclick = () => {
+      if (!safe()) {
+        bar.textContent = "Update ready · Finish editing to reload";
+        return;
+      }
+      activate();
+    };
+    window.clearTimeout(timer);
+    timer = window.setTimeout(activate, 1500);
   };
   offer();
   registration.addEventListener("updatefound", () => {
-    const worker = registration.installing;
-    worker?.addEventListener("statechange", offer);
+    registration.installing?.addEventListener("statechange", offer);
+  });
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "visible") void registration.update().catch(() => {});
   });
 }

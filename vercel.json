@@ -4,7 +4,43 @@
   "outputDirectory": "dist",
   "rewrites": [
     {
-      "source": "/((?!api/|assets/|.*\\..*).*)",
+      "source": "/",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/(saved|surprise|public-trips|privacy|trips)",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/plan/new",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/destinations/:country",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/routes/:id",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/customize/:id",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/shared/:key",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/join/:key",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/trips/:id",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/trips/:id/:view",
       "destination": "/index.html"
     }
   ],
