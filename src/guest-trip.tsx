@@ -368,7 +368,7 @@ function GuestTripView({ shareKey: key }: { shareKey?: string }) {
           trip={trip}
           now={now}
           dayHref={dayHref}
-          mapHref={location.pathname + "#shared-map-expanded"}
+          mapHref={location.pathname + location.search + "#shared-map-expanded"}
           select={selectEntry}
         />
         {stage !== "past" && (
