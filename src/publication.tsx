@@ -13,8 +13,10 @@ import {
 import { Art } from "./art";
 import { Sheet, useAtlas } from "./context";
 import { same } from "./merge";
+import { withOwnerTraveller } from "./traveller-model";
 import {
   dateLabel,
+  uid,
   type Entry,
   type Trip,
 } from "./domain";
@@ -80,13 +82,21 @@ const modes = [
 ] as const;
 
 export function PublicationSettings({ trip }: { trip: Trip }) {
-  const { cloudBase, syncNow, cloudBusy, status } = useAtlas();
+  const { cloudBase, syncNow, cloudBusy, status, account, update } = useAtlas();
   const acknowledged = cloudBase?.trips.find((item) => item.id === trip.id);
   const currentCopy = Boolean(acknowledged && same(acknowledged, trip));
 
-  const { getToken, isSignedIn } = useAuth();
+  const { getToken, isSignedIn, userId } = useAuth();
+  const { user } = useUser();
   const { openSignIn } = useClerk();
   const [open, show] = useState(false);
+  const [ownerName, setOwnerName] = useState("");
+  const ownerTraveller = userId ? trip.travellers?.find((person) => person.subject === userId) : undefined;
+  const canNameOwner = Boolean(userId && account === userId && (ownerTraveller || (trip.travellers?.length ?? 0) < 50));
+  useEffect(() => {
+    if (open) setOwnerName(ownerTraveller?.name ?? user?.firstName ?? user?.fullName ?? "");
+  }, [open, trip.id, ownerTraveller?.name, user?.firstName, user?.fullName]);
+
   const [settings, setSettings] = useState<Settings>();
   const [busy, setBusy] = useState(false);
   const [message, say] = useState("");
@@ -270,6 +280,29 @@ export function PublicationSettings({ trip }: { trip: Trip }) {
               )}
               {settings && (
                 <>
+                  {canNameOwner && settings.visibility !== "private" && (
+                    <form className="publication-owner-name" onSubmit={(event) => {
+                      event.preventDefault();
+                      const name = ownerName.trim();
+                      if (!userId || !canNameOwner || !name || name.length > 100) return;
+                      const id = uid();
+                      update((latest) => ({
+                        trips: latest.trips.map((item) => item.id === trip.id ? {
+                          ...item,
+                          travellers: withOwnerTraveller(item.travellers ?? [], userId, name, id),
+                        } : item),
+                      }));
+                      say("Your name is saved. Sync to update the shared itinerary.");
+                    }}>
+                      <label>My name in the shared group
+                        <input value={ownerName} maxLength={100} required onChange={(event) => setOwnerName(event.target.value)} placeholder="Name friends will see" />
+                      </label>
+                      <small>Your friends will see this name alongside the other travellers.</small>
+                      <button className="primary" type="submit" disabled={!ownerName.trim() || ownerName.trim() === ownerTraveller?.name || status !== "On this device" || cloudBusy || busy}>
+                        {ownerTraveller ? "Update shared name" : "Include me in the shared group"}
+                      </button>
+                    </form>
+                  )}
                   <fieldset className="publication-modes" disabled={busy}>
                     <legend>Who can see this itinerary?</legend>
                     {modes.map(({ value, label, detail, Icon }) => (

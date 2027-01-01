@@ -3710,3 +3710,7 @@ dialog .saved-traveller-picker .primary { margin-top:8px; }
 
 dialog:has(.shared-expanded-map) { width:min(1100px,calc(100% - 28px)); }
 .shared-expanded-map .geographic-map { margin:0; padding:0; }
+
+.publication-owner-name { display:grid; gap:8px; margin:16px 0; padding:14px; border:1px solid var(--line); border-radius:12px; }
+.publication-owner-name small { color:var(--muted); }
+.publication-owner-name label { display:grid; gap:6px; }
