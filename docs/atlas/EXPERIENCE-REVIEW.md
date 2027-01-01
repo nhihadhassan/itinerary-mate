@@ -40,3 +40,15 @@ Keep the existing illustrated train and theme artwork. Add short overview entran
 ## Remaining verification
 
 Real owner and friend comparison requires the exact shared URL and a signed-in owner session. Social apps may retain earlier previews in their caches. The static branded preview is global, so it can be fetched without granting trip access. A personalized public-only preview can be a later enhancement.
+
+## Follow-up implementation · January 1, 2027
+
+The next release addresses the open action items from this review.
+
+- **Shared presentation:** Owner and guest now render the same `TripHero`, adaptive `ItineraryGrid`, `OverviewMap`, and `TripHighlights`. Guests have itinerary navigation, day detail selection, map expansion and places/ideas, with the same typography, responsive treatment and traveller strip. Guest initials take the place of private account photos. Booking and budget panels remain owner-private.
+- **Freshness:** Sharing settings compare the local trip with the acknowledged cloud snapshot and allow syncing directly. Guests refresh on foreground, reconnect, every minute while visible, and through a manual refresh control. A successful access revocation removes the content. During a failed refresh an already-open itinerary remains readable, with a stale label and editing disabled. Guests can explicitly download an importable offline copy. A new session still requires verified access.
+- **Performance:** Lazy route-level chunks and independently loaded owner, guest, map and discovery code reduce initial local JavaScript from 1,323,380 to approximately 478,812 bytes on Explore, measured from browser response bodies with service workers disabled (64% reduction). The offline shell drops from 8.57 MB to about 4.24 MB (50% reduction). Catalogue photos, the social preview card, and enhanced illustrated-map assets are fetched and cached on demand. Core app routes and the basic offline map remain precached.
+- **Accessibility and consistency:** Added a keyboard skip link with a focus target, labelled navigation, accessible loading and refresh states, a labelled day selector, large link and select targets, and common owner/guest layout. The new [design system](../../DESIGN.md) records existing tokens and shared components. Browser keyboard, compact viewport and reduced-motion coverage is included in the regression suite. Physical-device VoiceOver and formal WCAG conformance remain unverified.
+- **Destination motion:** Brazil water and sailboat, Peru condor, Portugal tram, Vietnam sailing craft, Slovenia swallows, Iceland aurora, Morocco wind, and related variants for additional supported countries join the existing Japan train. Scenic effects finish within five seconds and are hidden with reduced motion; all are decorative and do not intercept interaction.
+
+The existing publication access model and database schemas are retained. Social images remain the same safe, global Atlas preview. A specific private link cannot be verified without the owner's shared URL and an authorized session; owner/guest component comparisons can be run against the same public snapshot and isolated test fixtures.

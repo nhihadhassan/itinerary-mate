@@ -1,8 +1,4 @@
-import { TripHero, dayTitle } from "./trip-hero";
-import { NotFound } from "./not-found";
-import { entryPhoto, PlacePhoto } from "./experience-photos";
-import { recapHighlights } from "./recap";
-import { lazy, Suspense, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { useAuth, useClerk, useUser } from "@clerk/react";
 import {
@@ -12,30 +8,17 @@ import {
   Users,
   Share2,
   Copy,
-  MapPin,
   History,
-  Plus,
-  Pencil,
 } from "lucide-react";
 import { Art } from "./art";
-import { Sheet } from "./context";
+import { Sheet, useAtlas } from "./context";
+import { same } from "./merge";
 import {
-  clock,
   dateLabel,
-  dayAt,
-  dayList,
-  days,
-  ordered,
   type Entry,
   type Trip,
 } from "./domain";
-import { parseImport } from "./transfer";
-import { recapDayTitle } from "./recap";
-import { tripStage } from "./overview-model";
 
-const GeographicMap = lazy(() =>
-  import("./geographic-map").then((m) => ({ default: m.GeographicMap })),
-);
 const endpoint =
   "https://zgafubhzhxikuknihmnu.supabase.co/functions/v1/atlas-publication";
 type Visibility = "private" | "friends" | "public";
@@ -55,7 +38,7 @@ type Activity = {
 };
 type Card = Pick<Trip, "id" | "title" | "country" | "date" | "stops">;
 
-async function request<T>(
+export async function request<T>(
   cmd: string,
   args: object = {},
   token?: string | null,
@@ -97,6 +80,10 @@ const modes = [
 ] as const;
 
 export function PublicationSettings({ trip }: { trip: Trip }) {
+  const { cloudBase, syncNow, cloudBusy, status } = useAtlas();
+  const acknowledged = cloudBase?.trips.find((item) => item.id === trip.id);
+  const currentCopy = Boolean(acknowledged && same(acknowledged, trip));
+
   const { getToken, isSignedIn } = useAuth();
   const { openSignIn } = useClerk();
   const [open, show] = useState(false);
@@ -259,6 +246,21 @@ export function PublicationSettings({ trip }: { trip: Trip }) {
             </>
           ) : (
             <>
+              <div className="overview-note publication-freshness">
+                <span role="status">{currentCopy ? "Your trip is synced." : "Your latest changes have not reached the shared itinerary yet."}</span>
+                {!currentCopy && (
+                  <button
+                    className="blue"
+                    disabled={cloudBusy || status !== "On this device" || !syncNow}
+                    onClick={async () => {
+                      const synced = await syncNow?.();
+                      if (synced) void change("settings");
+                    }}
+                  >
+                    {cloudBusy ? "Syncing…" : "Sync now"}
+                  </button>
+                )}
+              </div>
               {!settings && (
                 <p>
                   {busy
@@ -403,7 +405,7 @@ export function PublicationSettings({ trip }: { trip: Trip }) {
                     Guests see the current synced itinerary, including names,
                     notes and addresses. Personal budget, booking records,
                     tickets and traveller profile photos stay in your private
-                    planning area.
+                    planning area. Downloaded offline copies cannot be recalled.
                   </p>
                 </>
               )}
@@ -604,377 +606,5 @@ export function JoinedTrips() {
         ))}
       </div>
     </section>
-  );
-}
-
-export function GuestTrip({ tripKey }: { tripKey?: string }) {
-  const params = useParams();
-  const key = tripKey ?? params.key;
-  const { getToken, isSignedIn } = useAuth();
-  const { openSignIn } = useClerk();
-  const [trip, setTrip] = useState<Trip | null>();
-  const [failed, fail] = useState(false);
-  const [selected, select] = useState<Entry>();
-  const [mapDay, setMapDay] = useState(1);
-  const [member, setMember] = useState(false);
-  const [editing, setEditing] = useState<{ day: number; item?: Entry }>();
-  const [editError, setEditError] = useState("");
-  const [saving, setSaving] = useState(false);
-  useEffect(() => {
-    let active = true;
-    setTrip(undefined);
-    fail(false);
-    setMember(false);
-    async function load() {
-      try {
-        let result = await request<Trip | null>("trip", { key });
-        if (!result && isSignedIn) {
-          const token = await getToken();
-          if (token)
-            result = await request<Trip | null>("trip", { key }, token);
-        }
-        if (result && isSignedIn) {
-          const token = await getToken();
-          if (token) {
-            const allowed = await request<boolean>(
-              "member",
-              { key: result.id },
-              token,
-            ).catch(() => false);
-            if (active) setMember(allowed);
-          }
-        }
-        if (!active) return;
-        if (result)
-          result = parseImport(
-            JSON.stringify({ version: 1, trips: [result], saved: [] }),
-          ).trips[0];
-        setTrip(result);
-      } catch {
-        if (active) fail(true);
-      }
-    }
-    void load();
-    return () => {
-      active = false;
-    };
-  }, [key, isSignedIn, getToken]);
-  if (failed)
-    return (
-      <main>
-        <h1>Could not open trip</h1>
-        <button onClick={() => location.reload()}>Retry</button>
-      </main>
-    );
-  if (trip === undefined)
-    return (
-      <main>
-        <p role="status">Opening itinerary…</p>
-      </main>
-    );
-  if (!trip)
-    return (
-      <NotFound unavailable>
-        {!isSignedIn && (
-          <button className="outline" onClick={() => openSignIn()}>
-            Sign in if you were invited
-          </button>
-        )}
-      </NotFound>
-    );
-  async function saveEntry(
-    entry: Pick<Entry, "day" | "title" | "time" | "address" | "note"> | null,
-  ) {
-    if (!editing || saving || !trip) return;
-    setSaving(true);
-    setEditError("");
-    try {
-      const token = await getToken();
-      const result = await request<{ accepted: boolean; trip: Trip }>(
-        "edit",
-        {
-          key: trip.id,
-          entryId: editing.item?.id || crypto.randomUUID(),
-          before: editing.item || null,
-          entry,
-        },
-        token,
-      );
-      const updated = parseImport(
-        JSON.stringify({ version: 1, trips: [result.trip], saved: [] }),
-      ).trips[0];
-      setTrip(updated);
-      if (result.accepted) setEditing(undefined);
-      else
-        setEditError(
-          "Someone else changed this stop. Close this editor and open the latest version.",
-        );
-    } catch {
-      setEditError(
-        "Could not save this change. Check your access and try again.",
-      );
-    } finally {
-      setSaving(false);
-    }
-  }
-  const duration = days(trip);
-  const stage = tripStage(trip);
-  const showEntries = (entries: Entry[]) => (
-    <ul className="guest-entries">
-      {entries.map((item) => (
-        <li key={item.id}>
-          <small>
-            {clock(item.time)}
-            {item.durationMinutes ? " · " + item.durationMinutes + " min" : ""}
-          </small>
-          <strong>{item.title}</strong>
-          {member && (
-            <button
-              className="outline"
-              aria-label={"Edit " + item.title}
-              onClick={() => {
-                setEditing({ day: item.day, item });
-                setEditError("");
-              }}
-            >
-              <Pencil size={14} /> Edit
-            </button>
-          )}
-          {item.address && (
-            <p>
-              <MapPin size={14} /> {item.address}
-            </p>
-          )}
-          {item.note && <p className="guest-note">{item.note}</p>}
-        </li>
-      ))}
-    </ul>
-  );
-  return (
-    <div className="overview-root">
-      <TripHero trip={trip} />
-      <main className="overview-content guest-trip">
-        <div className="row">
-          <small>
-            {member ? "Shared trip · You can edit" : "Read-only itinerary"}
-          </small>
-          <Link className="blue" to="/public-trips">
-            Public trips <ArrowRight size={16} />
-          </Link>
-        </div>
-        {trip.travellers?.length ? (
-          <section>
-            <h2>Travellers</h2>
-            <div className="guest-travellers">
-              {trip.travellers.map((t) => (
-                <span key={t.id}>{t.name}</span>
-              ))}
-            </div>
-          </section>
-        ) : null}
-        <div className="guest-jumps overview-jumps" role="navigation" aria-label="Itinerary sections">
-          <a href="#guest-route">Trip map</a>
-          <a href="#guest-days">Daily itinerary</a>
-          {trip.items.some((i) => i.day === 0) && (
-            <a href="#guest-ideas">Ideas</a>
-          )}
-        </div>
-        <div className="overview-grid guest-overview-grid">
-        <section id="guest-days">
-          <div className="overview-heading"><h2>Daily itinerary</h2><small>{duration} days</small></div>
-          {Array.from({ length: duration }, (_, i) => {
-            const day = i + 1,
-              entries = ordered(trip, day),
-              title = dayTitle(trip, day);
-            return (
-              <details
-                className="guest-day overview-day"
-                id={"guest-day-" + day}
-                key={day}
-                open={day === 1 ? true : undefined}
-              >
-                <summary>
-                  <span>
-                    Day {day}{" "}
-                    {trip.date && " · " + dateLabel(dayAt(trip.date, i))}
-                  </span>
-                  <strong>
-                    {stage === "past"
-                      ? recapDayTitle(trip, entries, title)
-                      : title}
-                  </strong>
-                  <small>{entries.length} {entries.length === 1 ? "stop" : "stops"}</small>
-                </summary>
-                {trip.dayOrigins?.[day] && (
-                  <p>Starting area · {trip.dayOrigins[day]}</p>
-                )}
-                {trip.dayStarts?.[day] && (
-                  <p>Start · {clock(trip.dayStarts[day])}</p>
-                )}
-                {entries.length ? (
-                  showEntries(entries)
-                ) : (
-                  <p>No activities scheduled.</p>
-                )}
-                {member && (
-                  <button
-                    className="outline"
-                    onClick={() => {
-                      setEditing({ day });
-                      setEditError("");
-                    }}
-                  >
-                    <Plus size={16} /> Add activity
-                  </button>
-                )}
-              </details>
-            );
-          })}
-        </section>
-        <section id="guest-route">
-          <div className="overview-heading"><h2>Trip map</h2></div>
-          <div className="guest-stops">
-            {trip.stops.map((s, i) => (
-              <span key={i}>
-                {s.name} · {s.nights} {s.nights === 1 ? "night" : "nights"}
-              </span>
-            ))}
-          </div>
-          <label>
-            Map day
-            <select
-              value={mapDay}
-              onChange={(e) => setMapDay(Number(e.target.value))}
-            >
-              {Array.from({ length: duration }, (_, i) => (
-                <option key={i} value={i + 1}>
-                  Day {i + 1} · {dayList(trip)[i]}
-                </option>
-              ))}
-            </select>
-          </label>
-          <Suspense fallback={<p>Opening map…</p>}>
-            <GeographicMap
-              trip={trip}
-              day={mapDay}
-              compact
-              overview
-              select={select}
-            />
-          </Suspense>
-          {selected && (
-            <div className="guest-map-selection">
-              {showEntries([selected])}
-              <button onClick={() => select(undefined)}>Close</button>
-            </div>
-          )}
-        </section>
-        </div>
-        {(() => {
-          const photos = stage === "past"
-            ? recapHighlights(trip).map(({ entry }) => entry).filter((entry) => entryPhoto(entry))
-            : trip.items.filter((entry) => entry.day > 0 && entryPhoto(entry)).slice(0, 8);
-          return photos.length ? (
-            <section className="overview-highlights">
-              <h2>{stage === "past" ? "Trip highlights" : "Places to see"}</h2>
-              <div className="overview-photos">
-                {photos.filter((entry) => entryPhoto(entry)).map((entry) => (
-                  <a key={entry.id} className="overview-photo" href={"#guest-day-" + entry.day} onClick={() => {
-                    const day = document.getElementById("guest-day-" + entry.day) as HTMLDetailsElement | null;
-                    if (day) day.open = true;
-                  }}>
-                    <PlacePhoto photo={entryPhoto(entry)} title={entry.title} />
-                    <span><b>{entry.title}</b><small>Day {entry.day}</small></span>
-                  </a>
-                ))}
-              </div>
-            </section>
-          ) : null;
-        })()}
-        {trip.items.some((i) => i.day === 0) && (
-          <section id="guest-ideas">
-            <h2>Saved ideas</h2>
-            {showEntries(ordered(trip, 0))}
-          </section>
-        )}
-        {editing && (
-          <Sheet
-            title={editing.item ? "Edit activity" : "Add activity"}
-            close={() => {
-              if (!saving) setEditing(undefined);
-            }}
-          >
-            <form
-              onSubmit={(event) => {
-                event.preventDefault();
-                const form = new FormData(event.currentTarget);
-                void saveEntry({
-                  day: Number(form.get("day")),
-                  title: String(form.get("title")).trim(),
-                  time: String(form.get("time")),
-                  address: String(form.get("address")),
-                  note: String(form.get("note")),
-                });
-              }}
-            >
-              <label>
-                Day
-                <select name="day" defaultValue={editing.day}>
-                  <option value={0}>Saved ideas</option>
-                  {Array.from({ length: duration }, (_, i) => (
-                    <option key={i} value={i + 1}>
-                      Day {i + 1}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <label>
-                Title
-                <input
-                  name="title"
-                  required
-                  defaultValue={editing.item?.title}
-                />
-              </label>
-              <label>
-                Time
-                <input
-                  name="time"
-                  type="time"
-                  defaultValue={editing.item?.time}
-                />
-              </label>
-              <label>
-                Address
-                <input name="address" defaultValue={editing.item?.address} />
-              </label>
-              <label>
-                Notes
-                <textarea name="note" defaultValue={editing.item?.note} />
-              </label>
-              <button className="primary" disabled={saving}>
-                {saving ? "Saving…" : "Save activity"}
-              </button>
-              {editing.item && (
-                <button
-                  type="button"
-                  className="outline"
-                  disabled={saving}
-                  onClick={() => {
-                    if (
-                      confirm("Remove this activity from the shared itinerary?")
-                    )
-                      void saveEntry(null);
-                  }}
-                >
-                  Remove activity
-                </button>
-              )}
-            </form>
-            {editError && <p role="alert">{editError}</p>}
-          </Sheet>
-        )}
-      </main>
-    </div>
   );
 }

@@ -69,7 +69,7 @@ test("new plan survives offline reload", async ({
     await page.getByText("Save stop").click();
     await page.waitForTimeout(200);
     await page.reload();
-    await expect(page.getByText("Lake Louise")).toBeVisible();
+    await expect(page.locator(".entry").getByText("Lake Louise")).toBeVisible();
   }
 });
 test("travel day and model fallback", async ({ page }) => {

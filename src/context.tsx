@@ -10,6 +10,9 @@ type Context = {
   update: (change: Change) => void;
   toast: (t: string) => void;
   status: string;
+  cloudBase?: Pick<State, "trips" | "saved">;
+  cloudBusy?: boolean;
+  syncNow?: () => Promise<boolean | undefined>;
 };
 export const C = createContext<Context>(null!);
 export const useAtlas = () => useContext(C);

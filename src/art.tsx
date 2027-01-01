@@ -77,10 +77,46 @@ export function Art({ country, photo }: { country: string; photo?: number }) {
     </div>
   );
 }
+const motionByCountry: Record<string, "coast" | "condor" | "tram" | "sails" | "swallows" | "aurora" | "desert" | "mountains"> = {
+  Brazil: "coast",
+  Peru: "condor",
+  Portugal: "tram",
+  Vietnam: "sails",
+  Slovenia: "swallows",
+  Iceland: "aurora",
+  Morocco: "desert",
+  Canada: "mountains",
+  Italy: "coast",
+  Spain: "coast",
+  Greece: "coast",
+  Mexico: "sails",
+  Colombia: "swallows",
+  Thailand: "sails",
+  Indonesia: "sails",
+  "South Korea": "mountains",
+};
+function SceneMotion({ country }: { country: string }) {
+  const motion = motionByCountry[country];
+  if (!motion) return null;
+  return (
+    <div aria-hidden="true" className={"scene-motion motion-" + motion} data-destination-motion={country}>
+      {(motion === "condor" || motion === "swallows" || motion === "mountains") && (
+        <div className="scene-bird-flight"><i /><i /><i /></div>
+      )}
+      {(motion === "coast" || motion === "sails") && (
+        <><div className="scene-sailboat"><i /><i /><b /></div><div className="scene-water-glint"><i /><i /><i /></div></>
+      )}
+      {motion === "tram" && <div className="scene-tram"><i /><i /><i /><b /></div>}
+      {motion === "aurora" && <div className="scene-aurora"><i /><i /></div>}
+      {motion === "desert" && <div className="scene-desert-wind"><i /><i /><i /></div>}
+    </div>
+  );
+}
 export function Scene({ country }: { country: string }) {
   return (
     <div className={"scene c" + countries.indexOf(country)}>
       <Art country={country} />
+      <SceneMotion key={country} country={country} />
     </div>
   );
 }

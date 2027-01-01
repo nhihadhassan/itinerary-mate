@@ -1,6 +1,6 @@
 import { NotFound } from "./not-found";
-import { GuestTrip, PublicationSettings, JoinedTrips } from "./publication";
-import { Overview, TripViewSwitch, useClock } from "./overview";
+import { PublicationSettings, JoinedTrips } from "./publication";
+import { TripViewSwitch, useClock } from "./trip-navigation";
 import { JourneyEstimateForm } from "./journey-estimate";
 import { Fragment, lazy, Suspense, useEffect, useRef, useState } from "react";
 import {
@@ -44,6 +44,8 @@ import {
   type StartChoice,
 } from "./planning";
 import { entryPhoto, PlacePhoto, PhotoCredit } from "./experience-photos";
+const Overview = lazy(() => import("./overview").then((module) => ({ default: module.Overview })));
+const GuestTrip = lazy(() => import("./guest-trip").then((module) => ({ default: module.GuestTrip })));
 const GeographicMap = lazy(() =>
   import("./geographic-map").then((module) => ({
     default: module.GeographicMap,
