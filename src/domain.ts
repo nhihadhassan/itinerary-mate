@@ -1,3 +1,5 @@
+import type { PlacePhotoRef } from "./place-photo.ts";
+import type { StopPrice } from "./stop-price.ts";
 import type { TourMap } from "./tour-map-model";
 import type { LocationPrecision, SavedMapPath } from "./map-paths";
 export type Stop = {
@@ -25,6 +27,10 @@ export type Entry = {
   time: string;
   address: string;
   locationPrecision?: LocationPrecision;
+  coordinates?: [number, number];
+  price?: StopPrice;
+  photoRef?: PlacePhotoRef;
+  incomingMode?: "walk" | "drive";
   done?: boolean;
   note?: string;
   locked?: boolean;

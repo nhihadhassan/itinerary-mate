@@ -455,3 +455,62 @@ export function useMapGeocoding(
   }, [signature, enabled, online, retry]);
   return results;
 }
+
+export type PlaceMatch = {
+  title: string;
+  address: string;
+  point: Point;
+  category: string;
+  approximate: boolean;
+};
+export function parsePlaceMatches(payload: unknown): PlaceMatch[] {
+  if (!payload || typeof payload !== "object" || !("features" in payload) || !Array.isArray(payload.features)) return [];
+  return payload.features.flatMap((feature): PlaceMatch[] => {
+    const p = feature?.properties;
+    const point = feature?.geometry?.coordinates;
+    if (!p || feature.geometry.type !== "Point" || !Array.isArray(point) || point.length !== 2 ||
+      !point.every((n: unknown) => typeof n === "number" && Number.isFinite(n)) ||
+      Math.abs(point[0]) > 180 || Math.abs(point[1]) > 90) return [];
+    const title = typeof p.name === "string" ? p.name.trim() : "";
+    if (!title) return [];
+    const parts = [
+      [p.street, p.housenumber].filter(v => typeof v === "string").join(" "),
+      p.district, p.city, p.state, p.country,
+    ].filter(v => typeof v === "string" && v.trim());
+    const address = [...new Set(parts)].join(", ") || title;
+    const category = typeof p.osm_value === "string" ? p.osm_value.replace(/_/g, " ") : "Place";
+    return [{ title: title.slice(0,180), address, point: [point[0], point[1]], category,
+      approximate: ["city","district","locality","county","state","country","street"].includes(p.type) }];
+  });
+}
+
+// Explicit searches share the map geocoder's quota, lock and cooldown.
+export async function searchPlaces(query: string, bias: Point | undefined, signal: AbortSignal): Promise<PlaceMatch[]> {
+  const run = async () => {
+    if (!navigator.onLine || Date.now() < cooldownUntil) throw Error("Place search temporarily unavailable");
+    let previous = nextRequestAt;
+    try { previous = Math.max(previous, Number(localStorage.getItem("atlas-geocode-next")) || 0); } catch {}
+    await wait(Math.max(0, previous - Date.now()), signal);
+    if (signal.aborted) throw signal.reason;
+    if (!reserveRequest()) throw Error("Daily place search limit reached");
+    nextRequestAt = Date.now() + minimumInterval;
+    try { localStorage.setItem("atlas-geocode-next", String(nextRequestAt)); } catch {}
+    const url = new URL(endpoint);
+    url.searchParams.set("q", query.slice(0, 300));
+    url.searchParams.set("limit", "8");
+    if (bias) { url.searchParams.set("lon", String(bias[0])); url.searchParams.set("lat", String(bias[1])); }
+    const timeout = new AbortController();
+    const cancel = () => timeout.abort();
+    const timer = setTimeout(cancel, 10000);
+    signal.addEventListener("abort", cancel, { once: true });
+    try {
+      const response = await fetch(url, { signal: timeout.signal, credentials: "omit", referrerPolicy: "origin" });
+      if (!response.ok) throw Error("Place search unavailable");
+      return parsePlaceMatches(await response.json());
+    } catch (error) {
+      if (!signal.aborted) cooldownUntil = Date.now() + 60000;
+      throw error;
+    } finally { clearTimeout(timer); signal.removeEventListener("abort", cancel); }
+  };
+  return navigator.locks ? navigator.locks.request("atlas-geocode", { signal }, run) : run();
+}

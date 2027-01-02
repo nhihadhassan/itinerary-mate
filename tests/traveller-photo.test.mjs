@@ -154,7 +154,7 @@ test("private profile photo sync, revision checks, removal and sharing isolation
         await db.query("select atlas.sync($1,$2,$3) as r", [
           actor,
           cmd,
-          JSON.stringify({ planningVersion: 5, ...args }),
+          JSON.stringify({ planningVersion: 6, ...args }),
         ])
       ).rows[0].r;
     const owner = "user_photoowner",
@@ -258,7 +258,7 @@ test("saved traveller migration preserves existing names and private pictures ac
         await db.query("select atlas.sync($1,$2,$3) as r", [
           actor,
           cmd,
-          JSON.stringify({ planningVersion: 5, ...args }),
+          JSON.stringify({ planningVersion: 6, ...args }),
         ])
       ).rows[0].r;
     const owner = "user_directoryowner",

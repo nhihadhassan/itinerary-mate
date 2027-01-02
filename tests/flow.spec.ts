@@ -17,6 +17,7 @@ test("discover, adapt, save and edit a trip", async ({ page }) => {
   await expect(page.getByRole("dialog")).toContainText("11 days");
   await page.getByText("Save my trip").click();
   await page.getByText("Add stop").click();
+  await page.getByRole("button", { name: "Add a custom stop" }).click();
   await page.getByLabel("Title").fill("Tsukiji breakfast");
   await page.getByText("Save stop").click();
   await expect(page.locator(".what", { hasText: "Tsukiji" })).toBeVisible();
@@ -65,6 +66,7 @@ test("new plan survives offline reload", async ({
     await page.reload();
     await expect(page.locator("h1").first()).toHaveText("Alberta");
     await page.getByText("Add stop").click();
+    await page.getByRole("button", { name: "Add a custom stop" }).click();
     await page.getByLabel("Title").fill("Lake Louise");
     await page.getByText("Save stop").click();
     await page.waitForTimeout(200);
@@ -151,6 +153,7 @@ test("reorder, move to a day and change trip length", async ({ page }) => {
   await page.getByText("Create trip").click();
   for (const name of ["First", "Second"]) {
     await page.getByText("Add stop").click();
+    await page.getByRole("button", { name: "Add a custom stop" }).click();
     await page.getByLabel("Title").fill(name);
     await page.getByText("Save stop").click();
   }
@@ -239,6 +242,7 @@ test("a ticket from a removed stop stays recoverable in Profile", async ({
   await page.getByRole("radio", {name:/Plan day by day/}).check();
   await page.getByText("Create trip").click();
   await page.getByText("Add stop").click();
+  await page.getByRole("button", { name: "Add a custom stop" }).click();
   await page.getByLabel("Title").fill("Train");
   await page.getByText("Save stop").click();
   await saved(page);
@@ -252,7 +256,9 @@ test("a ticket from a removed stop stays recoverable in Profile", async ({
   await expect(page.getByRole("button", { name: "View ticket" })).toBeVisible();
   await page.getByRole("link", { name: "Plan", exact: true }).click();
   await page.locator(".what", { hasText: "Train" }).click();
-  await page.getByRole("button", { name: "Remove", exact: true }).click();
+  await page.getByText("More options", { exact: true }).click();
+  page.once("dialog", d => d.accept());
+  await page.getByRole("button", { name: "Remove stop", exact: true }).click();
   await saved(page);
   await page.getByLabel("Account", { exact: true }).click();
   await page.getByText("Offline tickets", { exact: true }).click();

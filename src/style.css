@@ -3738,3 +3738,81 @@ dialog:has(.shared-expanded-map) { width:min(1100px,calc(100% - 28px)); }
 .publication-owner-name { display:grid; gap:8px; margin:16px 0; padding:14px; border:1px solid var(--line); border-radius:12px; }
 .publication-owner-name small { color:var(--muted); }
 .publication-owner-name label { display:grid; gap:6px; }
+/* Search-first stop editor: the Plan and day map stay mounted behind the modal. */
+dialog.stop-editor {
+  width: min(94vw, 520px);
+  max-height: min(92dvh, 960px);
+  border-radius: 20px;
+}
+dialog.stop-editor::backdrop { background: #07133242; }
+dialog.stop-editor > section { padding: 20px 22px 0; }
+.stop-editor h2 { font-size: clamp(22px, 2.1vw, 29px); }
+.stop-editor > section > .row:first-child { margin-bottom: 15px; }
+.stop-editor .edit-place-photo { height: 152px; border-radius: 10px; margin: 0; }
+.stop-editor .edit-place-photo img { object-fit: cover; }
+.stop-editor .photo-credit { font-size: 10px; margin: 4px 0 10px; }
+.stop-editor .photo-credit a { display: inline; min-height: 0; margin: 0; }
+.stop-editor .stop-place-heading { margin-top: 10px; gap: 8px; }
+.stop-editor .stop-place-heading h3 { font-size: 22px; }
+.stop-editor .stop-address { display: flex; gap: 8px; align-items: start; font-size: 14px; color: var(--muted); margin: 0; }
+.stop-editor .stop-address svg { width: 17px; }
+.stop-context { display: flex; align-items: center; gap: 8px; font-size: 14px; color: var(--muted); }
+.stop-context svg { color: var(--blue); }
+.stop-search { display: flex; align-items: center; gap: 8px; margin: 16px 0; }
+.stop-editor label.stop-search-input { display: flex !important; align-items:center; gap: 8px; border: 1.5px solid var(--blue); border-radius: 10px; padding: 0 10px; margin: 0; flex: 1; min-width: 0; color: var(--blue); }
+.stop-editor .stop-search-input input { border: 0; background: none; padding: 11px 0; color: var(--ink); }
+.stop-editor .stop-search button { margin: 0; min-height: 46px; font-size: 14px; padding: 8px 14px; }
+.stop-editor .stop-results { display: flex; flex-direction: column; }
+.stop-editor button.stop-result { margin: 0; border-bottom: 1px solid var(--line); border-radius: 0; min-height: 75px; padding: 10px 0; text-align: left; display: flex; justify-content: start; gap: 12px; width: 100%; }
+.stop-result > span:nth-child(2) { flex: 1; min-width: 0; }
+.stop-result b, .stop-result small { display: block; }
+.stop-result b { font-size: 16px; }
+.stop-result small { font-size: 12px; font-weight: 450; color: var(--muted); }
+.stop-result > svg { color: var(--blue); }
+.stop-result .place-photo, .stop-result-icon { width: 58px; height: 58px; border-radius: 8px; flex: none; overflow: hidden; }
+.stop-result-icon { background: var(--sky); display: grid; place-items: center; color: var(--blue); }
+.stop-custom { margin: 14px 0 20px !important; }
+.stop-editor label.stop-day { display: flex !important; align-items: center; gap: 9px; font-size: 14px; font-weight: 650; margin: 8px 0; }
+.stop-day svg { color: var(--blue); }
+.stop-day select { flex: 1; font-size: 14px; padding: 8px; }
+.stop-journey { display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: 12px; margin: 4px 0 4px 23px; padding: 4px 0; min-height: 36px; }
+.stop-journey > svg { width: 17px; }
+.stop-journey > div { display: flex; flex: 1; flex-wrap: wrap; align-items: baseline; gap: 5px; min-width: 0; }
+.stop-journey b { font-weight: 600; }
+.stop-journey small { font-size: 11px; }
+.stop-journey select { width: auto; border: 1px solid var(--line); border-radius: 7px; padding: 5px; min-height: 34px; font-size: 12px; }
+.stop-journey a { color: var(--blue); font-size: 12px; min-height: 44px; }
+.stop-journey-preview { border: 1px solid var(--line); border-radius: 10px; margin: 10px 0; padding: 10px; background: var(--paper); color: var(--ink); }
+.stop-journey-preview > svg { color: var(--blue); }
+.stop-journey-preview > div { display: grid; gap: 1px; }
+.stop-hint { color: var(--muted); font-size: 12px; line-height: 1.4; margin: 10px 0; }
+.stop-planning-label { font-weight: 650; }
+.stop-option { border-bottom: 1px solid var(--line); }
+.stop-option > summary { display: flex; align-items: center; gap: 9px; min-height: 48px; cursor: pointer; list-style: none; font-size: 14px; padding: 8px 0; }
+.stop-option > summary::-webkit-details-marker { display: none; }
+.stop-option > summary > svg:first-child { color: var(--blue); }
+.stop-option > summary > b { flex: 1; font-weight: 650; }
+.stop-option > summary small { color: var(--muted); text-align: right; font-size: 12px; max-width: 48%; }
+.stop-option > summary > svg:last-child { width: 15px; color: var(--muted); }
+.stop-option[open] > summary > svg:last-child { transform: rotate(180deg); }
+.stop-option-content { padding: 8px 12px 12px; background: var(--paper); border-radius: 8px; margin-bottom: 8px; font-size: 14px; }
+.stop-editor .stop-option-content label, .stop-editor .stop-manual label { margin: 7px 0; font-size: 14px; }
+.stop-editor .stop-option-content input:not([type=checkbox]), .stop-editor .stop-option-content select, .stop-editor .stop-option-content textarea { padding: 9px; font-size: 14px; }
+.stop-field-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 9px; }
+.stop-editor-actions { position: sticky; bottom: 0; background: var(--bg); padding: 12px 0; margin-top: 8px; border-top: 1px solid var(--line); z-index: 1; }
+.stop-editor-actions .primary { margin: 0; width: 100%; }
+.stop-price-summary { font-weight: 650; color: var(--blue); }
+@media(max-width: 700px) {
+  dialog.stop-editor { width: 100%; max-width: 100%; height: 100dvh; max-height: 100dvh; margin: 0; border-radius: 0; }
+  dialog.stop-editor > section { padding: 16px 17px 0; }
+  .stop-editor .edit-place-photo { height: 148px; }
+  .stop-journey { margin-left: 17px; gap: 5px; flex-wrap: wrap; }
+  .stop-journey-preview { margin-left: 0; flex-wrap: nowrap; }
+  .stop-journey select { min-height: 44px; }
+  .stop-editor-actions { padding-bottom: max(12px, env(safe-area-inset-bottom)); }
+}
+.stop-editor .stop-search > .primary { width: auto; flex: 0 0 auto; }
+.stop-editor .stop-search-input > input { width: 100%; min-width: 0; flex: 1 1 auto; }
+.stop-editor .stop-editor-actions > .primary { min-height: 48px; padding: 11px 16px; font-size: 16px; border-radius: 10px; }
+.stop-editor .stop-editor-form > button.blue { font-size: 14px; font-weight: 650; min-height: 40px; margin-left: 0; }
+.stop-editor .stop-option summary:focus-visible { outline-offset: -2px; }

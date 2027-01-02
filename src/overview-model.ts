@@ -1,5 +1,6 @@
 import { same } from "./merge.ts";
 import { current, days, isDate, type Trip } from "./domain.ts";
+import { priceRange, pricedStops, stopCategory } from "./stop-price.ts";
 
 export function tripStage(trip: Trip, now = new Date()) {
   if (!trip.date) return "undated";
@@ -101,6 +102,33 @@ export function totals(details: TravelDetails, actual: boolean) {
     total: values.reduce((a, b) => a + Math.round(b * factor), 0) / factor,
     partial: details.costs.some((c) => amountFor(c) === undefined),
   };
+}
+// Derived from the plan so editing, moving and undoing a stop update the budget.
+export function plannedTotals(details: TravelDetails, trip: Trip) {
+  const personal = totals(details, false);
+  const linked = new Set(details.costs.filter(c => c.planned !== undefined && c.booking).map(c => c.booking!));
+  const stops = pricedStops(trip, linked);
+  const low = [...personal.values], high = [...personal.values];
+  const otherCurrencies: Record<string, [number, number]> = {};
+  let partial = personal.partial;
+  const precision = new Intl.NumberFormat("en", { style: "currency", currency: details.currency }).resolvedOptions().maximumFractionDigits ?? 2;
+  const factor = 10 ** precision;
+  for (const entry of stops) {
+    const price = entry.price!;
+    const range = priceRange(price, details.currency);
+    if (!range) {
+      const original = priceRange(price)!;
+      const previous = otherCurrencies[price.currency] || [0, 0];
+      otherCurrencies[price.currency] = [previous[0] + original[0], previous[1] + original[1]];
+      partial = true;
+      continue;
+    }
+    const index = categories.indexOf(stopCategory(entry));
+    low[index] += Math.round(range[0] * factor) / factor;
+    high[index] += Math.round(range[1] * factor) / factor;
+  }
+  const sum = (rows: number[]) => rows.reduce((total, n) => total + Math.round(n * factor), 0) / factor;
+  return { values: low, highValues: high, total: sum(low), maximum: sum(high), partial, otherCurrencies, stops };
 }
 // Government of Canada advisory index, checked 30 December 2026.
 // Each linked advisory is written for Canadians; Canada uses IRCC's inbound guidance.
