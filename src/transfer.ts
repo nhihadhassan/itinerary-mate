@@ -1,3 +1,5 @@
+import { validPlacePhoto } from "./place-photo.ts";
+import { validStopPrice } from "./stop-price.ts";
 import { validTourMap } from "./tour-map-model.ts";
 import { validMapPoints, travelModes } from "./map-paths.ts";
 import {
@@ -165,7 +167,15 @@ export function parseImport(raw: string): {
             "anchorId",
             "durationMinutes",
             "locationPrecision",
+            "coordinates",
+            "price",
+            "photoRef",
+            "incomingMode",
           ]) ||
+          (i.incomingMode !== undefined && !["walk", "drive"].includes(i.incomingMode)) ||
+          (i.photoRef !== undefined && !validPlacePhoto(i.photoRef)) ||
+          (i.price !== undefined && !validStopPrice(i.price)) ||
+          (i.coordinates !== undefined && (!Array.isArray(i.coordinates) || i.coordinates.length !== 2 || !i.coordinates.every((n: unknown) => typeof n === "number" && Number.isFinite(n)) || Math.abs(i.coordinates[0]) > 180 || Math.abs(i.coordinates[1]) > 90)) ||
           (i.locationPrecision !== undefined &&
             !["approximate", "confirmed"].includes(i.locationPrecision)) ||
           (i.durationMinutes !== undefined &&

@@ -1,6 +1,8 @@
 import { TripHero, dayTitle } from "./trip-hero";
 import { NotFound } from "./not-found";
 import { entryPhoto, PlacePhoto, PhotoCredit } from "./experience-photos";
+import { StopEditor, StopJourney } from "./stop-editor";
+import { priceLabel } from "./stop-price";
 import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useParams, useLocation } from "react-router-dom";
 import { useAuth, useClerk } from "@clerk/react";
@@ -74,7 +76,7 @@ function GuestTripView({ shareKey: key }: { shareKey?: string }) {
   const [now, setNow] = useState(() => new Date());
   const loaded = useRef(false);
   const [member, setMember] = useState(false);
-  const [editing, setEditing] = useState<{ day: number; item?: Entry }>();
+  const [editing, setEditing] = useState<{ day: number; id?: string; item?: Entry }>();
   const [editError, setEditError] = useState("");
   const [saving, setSaving] = useState(false);
   useEffect(() => {
@@ -172,7 +174,7 @@ function GuestTripView({ shareKey: key }: { shareKey?: string }) {
       </NotFound>
     );
   async function saveEntry(
-    entry: Pick<Entry, "day" | "title" | "time" | "address" | "note"> | null,
+    entry: Entry | null,
   ) {
     if (!editing || saving || !trip || freshness !== "current" || !member)
       return;
@@ -184,9 +186,10 @@ function GuestTripView({ shareKey: key }: { shareKey?: string }) {
         "edit",
         {
           key: trip.id,
-          entryId: editing.item?.id || crypto.randomUUID(),
+          entryId: editing.item?.id || editing.id || crypto.randomUUID(),
           before: editing.item || null,
-          entry,
+          editorVersion: 2,
+          entry: entry ? Object.fromEntries(Object.entries(entry).filter(([key]) => key !== "id")) : null,
         },
         token,
       );
@@ -228,13 +231,15 @@ function GuestTripView({ shareKey: key }: { shareKey?: string }) {
   const canEdit = member && freshness === "current";
   const showEntries = (entries: Entry[]) => (
     <ul className="guest-entries">
-      {entries.map((item) => (
+      {entries.map((item, index) => (
         <li key={item.id}>
+          {index > 0 && <StopJourney trip={trip} from={entries.slice(0,index).filter(e => entryKind(e) !== "task").at(-1)} to={item} />}
           <small>
             {clock(item.time)}
             {item.durationMinutes ? " · " + item.durationMinutes + " min" : ""}
           </small>
           <strong>{item.title}</strong>
+          {item.price && <small className="stop-price-summary">{priceLabel(item.price)}</small>}
           {canEdit && (
             <button
               className="outline"
@@ -440,7 +445,7 @@ function GuestTripView({ shareKey: key }: { shareKey?: string }) {
             <button
               className="outline"
               onClick={() => {
-                setEditing({ day: selectedDay });
+                setEditing({ day: selectedDay, id: crypto.randomUUID() });
                 setEditError("");
               }}
             >
@@ -502,86 +507,18 @@ function GuestTripView({ shareKey: key }: { shareKey?: string }) {
           </Sheet>
         )}
         {editing && (
-          <Sheet
-            title={editing.item ? "Edit activity" : "Add activity"}
-            close={() => {
-              if (!saving) setEditing(undefined);
-            }}
-          >
-            {!canEdit && (
-              <p role="status">
-                Reconnect and refresh access to save this change.
-              </p>
-            )}
-            <form
-              onSubmit={(event) => {
-                event.preventDefault();
-                const form = new FormData(event.currentTarget);
-                void saveEntry({
-                  day: Number(form.get("day")),
-                  title: String(form.get("title")).trim(),
-                  time: String(form.get("time")),
-                  address: String(form.get("address")),
-                  note: String(form.get("note")),
-                });
-              }}
-            >
-              <label>
-                Day
-                <select name="day" defaultValue={editing.day}>
-                  <option value={0}>Saved ideas</option>
-                  {Array.from({ length: duration }, (_, i) => (
-                    <option key={i} value={i + 1}>
-                      Day {i + 1}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <label>
-                Title
-                <input
-                  name="title"
-                  required
-                  defaultValue={editing.item?.title}
-                />
-              </label>
-              <label>
-                Time
-                <input
-                  name="time"
-                  type="time"
-                  defaultValue={editing.item?.time}
-                />
-              </label>
-              <label>
-                Address
-                <input name="address" defaultValue={editing.item?.address} />
-              </label>
-              <label>
-                Notes
-                <textarea name="note" defaultValue={editing.item?.note} />
-              </label>
-              <button className="primary" disabled={saving || !canEdit}>
-                {saving ? "Saving…" : "Save activity"}
-              </button>
-              {editing.item && (
-                <button
-                  type="button"
-                  className="outline"
-                  disabled={saving || !canEdit}
-                  onClick={() => {
-                    if (
-                      confirm("Remove this activity from the shared itinerary?")
-                    )
-                      void saveEntry(null);
-                  }}
-                >
-                  Remove activity
-                </button>
-              )}
-            </form>
-            {editError && <p role="alert">{editError}</p>}
-          </Sheet>
+          <StopEditor
+            key={editing.item?.id || editing.id}
+            trip={trip}
+            entry={editing.item || { id: editing.id!, day: editing.day, title: "", address: "", time: "" }}
+            sample={false}
+            close={() => { if (!saving) setEditing(undefined); }}
+            save={saveEntry}
+            remove={() => saveEntry(null)}
+            externalSaving={saving}
+            externalError={editError}
+            canSave={canEdit}
+          />
         )}
       </main>
     </div>

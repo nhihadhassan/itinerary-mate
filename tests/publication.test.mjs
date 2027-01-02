@@ -27,7 +27,7 @@ test("publication defaults, guest isolation, live updates, friend links and acco
       query("select atlas.sync($1,$2,$3) result", [
         owner,
         cmd,
-        JSON.stringify({ planningVersion: 5, ...args }),
+        JSON.stringify({ planningVersion: 6, ...args }),
       ]);
     const manage = (cmd, args, actor = owner) =>
       query("select atlas.publication_manage($1,$2,$3) result", [
@@ -157,6 +157,11 @@ test("publication defaults, guest isolation, live updates, friend links and acco
     const log = await manage("activity", { tripId: future.id });
     assert.equal(log[0].display_name, "Friend");
     assert.equal(log[0].after_entry.title, entry.title);
+    const oldLunch = (await read("trip", { key: future.id }, friend)).items[0];
+    const { id: lunchId, ...lunchFields } = oldLunch;
+    const full = { ...lunchFields, coordinates: [-43.2, -22.9], price: {kind:"estimate",currency:"BRL",basis:"person",people:2,min:40,max:70} };
+    assert.ok((await collaborate("edit", {key:future.id,entryId:lunchId,before:oldLunch,editorVersion:2,entry:full},friend)).accepted);
+    assert.deepEqual((await read("trip",{key:future.id},friend)).items[0].price,full.price);
     const replacement = await manage("rotate_join", { tripId: future.id });
     const before = (await read("trip", { key: future.id }, friend)).items[0];
     const moved = { ...entry, title: "Lunch in Rio", day: 2 };
@@ -187,10 +192,11 @@ test("publication defaults, guest isolation, live updates, friend links and acco
       [],
     );
     const fullLog = await manage("activity", { tripId: future.id });
-    assert.equal(fullLog.length, 3);
+    assert.equal(fullLog.length, 4);
     assert.equal(fullLog[0].before_entry.title, moved.title);
     assert.equal(fullLog[0].after_entry, null);
     assert.equal(fullLog[1].after_entry.day, 2);
+    assert.deepEqual(fullLog[1].after_entry.price, full.price);
     await assert.rejects(
       collaborate("join", { key: access.joinCode }, stranger),
       /Invitation unavailable/,
@@ -226,7 +232,7 @@ test("publication defaults, guest isolation, live updates, friend links and acco
     assert.ok(
       (
         await sync("save", {
-          base: 4,
+          base: 5,
           snapshot: { ...snapshot, trips: [past, updated, undated] },
         })
       ).accepted,
@@ -238,7 +244,7 @@ test("publication defaults, guest isolation, live updates, friend links and acco
     assert.ok(
       (
         await sync("save", {
-          base: 5,
+          base: 6,
           snapshot: {
             ...snapshot,
             trips: [{ ...past, deleted: 1 }, future, undated],

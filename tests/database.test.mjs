@@ -17,7 +17,7 @@ test("authenticated isolation, grant, replay, stale edits and revocation", async
         await db.query("select atlas.sync($1,$2,$3) as r", [
           key(x),
           action,
-          JSON.stringify({ planningVersion: 5, ...args }),
+          JSON.stringify({ planningVersion: 6, ...args }),
         ])
       ).rows[0].r;
     // An account that has not been approved is refused.
@@ -77,6 +77,11 @@ test("authenticated isolation, grant, replay, stale edits and revocation", async
       /Invalid idea details/,
     );
 
+    const priced = { ...idea, day: 1, coordinates: [-43.2, -22.9], incomingMode: "walk",
+      price: { kind: "estimate", currency: "BRL", basis: "person", people: 3, min: 40, max: 70, conversion: { currency: "CAD", rate: 0.25 } } };
+    await db.query("select atlas.validate_trip($1)", [JSON.stringify({ ...body, items: [priced] })]);
+    await assert.rejects(db.query("select atlas.validate_trip($1)", [JSON.stringify({ ...body, items: [{ ...priced, price: { ...priced.price, max: 20 } }] })]), /Invalid price range/);
+    await assert.rejects(sync("a", "save", { base: 1, snapshot, planningVersion: 5 }), /Update Atlas/);
     const traced = {
       ...body,
       items: [{ ...idea, locationPrecision: "approximate" }],
@@ -303,7 +308,7 @@ test("personal overview records are account scoped, revision checked and exclude
         await db.query("select atlas.sync($1,$2,$3) as r", [
           actor,
           cmd,
-          JSON.stringify({ planningVersion: 5, ...args }),
+          JSON.stringify({ planningVersion: 6, ...args }),
         ])
       ).rows[0].r;
     for (const actor of ["user_owner", "user_editor", "user_viewer"]) {
@@ -467,7 +472,7 @@ test("group roster, invitations and role controls preserve other plan content an
         await db.query("select atlas.sync($1,$2,$3) as r", [
           actor,
           cmd,
-          JSON.stringify({ planningVersion: 5, ...args }),
+          JSON.stringify({ planningVersion: 6, ...args }),
         ])
       ).rows[0].r;
     const owner = "user_own",

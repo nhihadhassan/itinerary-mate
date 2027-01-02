@@ -14,6 +14,8 @@ export type RouteLeg = {
 };
 export type RouteResult = {
   points?: Point[];
+  durationSeconds?: number;
+  distanceMeters?: number;
   status: "pending" | "ready" | "unavailable" | "paused";
 };
 
@@ -70,7 +72,25 @@ export function routeKey(leg: RouteLeg) {
 }
 
 const cachePrefix = "atlas-network-route-v1:";
-type Cached = { points: Point[] | null; time: number };
+type Cached = {
+  points: Point[] | null;
+  time: number;
+  durationSeconds?: number;
+  distanceMeters?: number;
+};
+const metric = (value: unknown): number | undefined =>
+  typeof value === "number" && Number.isFinite(value) && value >= 0
+    ? value
+    : undefined;
+const cachedResult = (value: Cached): RouteResult =>
+  value.points
+    ? {
+        status: "ready",
+        points: value.points,
+        durationSeconds: metric(value.durationSeconds),
+        distanceMeters: metric(value.distanceMeters),
+      }
+    : { status: "unavailable" };
 const cachedDays = 30;
 const networkBudget = 36;
 let memoryBudget = { day: "", count: 0 };
@@ -223,8 +243,17 @@ async function roadRoute(
       roadCooldown = Date.now() + 60000;
     throw new Error("Route unavailable");
   }
-  const points = parseRoadGeometry(await response.json(), leg);
-  return points ? { status: "ready", points } : { status: "unavailable" };
+  const payload = await response.json();
+  const points = parseRoadGeometry(payload, leg);
+  const route = payload?.routes?.[0];
+  return points
+    ? {
+        status: "ready",
+        points,
+        durationSeconds: metric(route?.duration),
+        distanceMeters: metric(route?.distance),
+      }
+    : { status: "unavailable" };
 }
 
 async function calculateRoute(
@@ -237,9 +266,7 @@ async function calculateRoute(
       cached &&
       (!cached.points || Date.now() - cached.time < cachedDays * 86400000)
     )
-      return cached.points
-        ? { status: "ready", points: cached.points }
-        : { status: "unavailable" };
+      return cachedResult(cached);
     if (signal.aborted) throw signal.reason;
     const request = new AbortController();
     const cancel = () => request.abort();
@@ -272,6 +299,8 @@ async function calculateRoute(
             "data",
             {
               points: result.points || null,
+              durationSeconds: result.durationSeconds,
+              distanceMeters: result.distanceMeters,
               time: Date.now(),
             } satisfies Cached,
             cachePrefix + routeKey(leg),
@@ -281,9 +310,7 @@ async function calculateRoute(
       return result;
     } catch (e) {
       if (signal.aborted) throw e;
-      return cached?.points
-        ? { status: "ready", points: cached.points }
-        : { status: "paused" };
+      return cached?.points ? cachedResult(cached) : { status: "paused" };
     } finally {
       clearTimeout(timeout);
       signal.removeEventListener("abort", cancel);
@@ -329,11 +356,9 @@ export function useNetworkRoutes(
       if (signal.aborted) return;
       const initial: Record<string, RouteResult> = {};
       for (const { leg, saved } of cached) {
-        initial[routeKey(leg)] = saved?.points
-          ? { status: "ready", points: saved.points }
-          : saved
-            ? { status: "unavailable" }
-            : { status: enabled && online ? "pending" : "paused" };
+        initial[routeKey(leg)] = saved
+          ? cachedResult(saved)
+          : { status: enabled && online ? "pending" : "paused" };
       }
       setResults(initial);
       if (!enabled || !online) return;

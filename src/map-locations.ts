@@ -73,6 +73,7 @@ export function entryLocation(
   entry: Entry,
   trip: Trip,
 ): MapLocation | undefined {
+  if (entry.coordinates) return { point: entry.coordinates, city: false };
   let point = parseCoordinates(entry.address);
   if (point) return { point, city: false };
   // Coordinate links supplied by the traveler can be used without network lookups.

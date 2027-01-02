@@ -28,10 +28,12 @@ export function Sheet({
   title,
   close,
   children,
+  className,
 }: {
   title: string;
   close: () => void;
   children: React.ReactNode;
+  className?: string;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
   const edited = useRef(false);
@@ -56,6 +58,7 @@ export function Sheet({
   return (
     <dialog
       ref={ref}
+      className={className}
       onCancel={(e) => {
         e.preventDefault();
         dismiss();

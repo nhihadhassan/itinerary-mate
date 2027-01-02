@@ -43,7 +43,9 @@ import {
   intervalFit,
   type StartChoice,
 } from "./planning";
-import { entryPhoto, PlacePhoto, PhotoCredit } from "./experience-photos";
+import { entryPhoto, PlacePhoto } from "./experience-photos";
+import { StopEditor, StopJourney } from "./stop-editor";
+import { priceLabel } from "./stop-price";
 const Overview = lazy(() => import("./overview").then((module) => ({ default: module.Overview })));
 const GuestTrip = lazy(() => import("./guest-trip").then((module) => ({ default: module.GuestTrip })));
 const GeographicMap = lazy(() =>
@@ -614,6 +616,16 @@ function Planner({
     });
   }
   useEffect(() => {
+    const editing = params.get("edit");
+    if (editing) {
+      const match = t.items.find(i => i.id === editing);
+      if (match) change(match);
+      const next = new URLSearchParams(params);
+      next.delete("edit");
+      next.set("day", String(match?.day || d));
+      query(next, { replace: true });
+      return;
+    }
     if (params.has("add")) {
       const kind = params.get("add");
       const wantDay = Number(params.get("day")) || d;
@@ -643,9 +655,12 @@ function Planner({
       : !t.items.some((i) => i.id === e.id)
         ? "Added "
         : "Saved ";
+    const prior = t.items.find(i => i.id === e.id);
+    const locationChanged = prior && (prior.address !== e.address || !same(prior.coordinates, e.coordinates));
     save(
       {
         ...t,
+        mapPaths: remove || locationChanged ? t.mapPaths?.filter(p => p.fromId !== e.id && p.toId !== e.id) : t.mapPaths,
         items: remove
           ? t.items.filter((i) => i.id !== e.id)
           : t.items.some((i) => i.id === e.id)
@@ -954,6 +969,10 @@ function Planner({
                   : list
                 ).map((i) => (
                   <Fragment key={i.id}>
+                    {!places && (
+                      <StopJourney trip={t} from={list.slice(0, list.indexOf(i)).filter(v => entryKind(v) !== "task").at(-1)} to={i}
+                        onMode={(mode) => item({ ...i, incomingMode: mode })} />
+                    )}
                     <div
                       data-drop={places ? undefined : "item:" + i.id}
                       className={
@@ -1026,6 +1045,7 @@ function Planner({
                             {places && i.day ? "Day " + i.day + " · " : ""}
                             {i.locked && "Booked · "}
                             {clock(i.time)} {i.address}
+                            {i.price && <span className="stop-price-summary"> · {priceLabel(i.price)}</span>}
                             {i.durationMinutes !== undefined &&
                               " · " + i.durationMinutes + " min"}
                             {i.anchorId &&
@@ -1160,239 +1180,16 @@ function Planner({
         ) : null}
       </div>
       {edit && (
-        <Sheet
-          title={edit.title ? "Edit stop" : "Add stop"}
+        <StopEditor
+          key={edit.id}
+          trip={t}
+          entry={edit}
+          sample={sample}
           close={() => change(undefined)}
-        >
-          {entryPhoto(edit) && (
-            <>
-              <PlacePhoto
-                photo={entryPhoto(edit)}
-                title={edit.title}
-                className="edit-place-photo"
-              />
-              <PhotoCredit photo={entryPhoto(edit)!} />
-            </>
-          )}
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              let f = new FormData(e.currentTarget);
-              if (
-                fixed(edit) &&
-                (Number(f.get("day")) !== edit.day ||
-                  String(f.get("time")) !== edit.time) &&
-                !confirm(
-                  "Change the date or time of this existing commitment? Verify any booking before saving.",
-                )
-              )
-                return;
-              item({
-                ...edit,
-                title: String(f.get("title")).trim(),
-                address: String(f.get("address")),
-                locationPrecision:
-                  f.get("locationPrecision") === "approximate"
-                    ? "approximate"
-                    : f.get("locationPrecision") === "confirmed"
-                      ? "confirmed"
-                      : undefined,
-                day: Number(f.get("day")),
-                time: String(f.get("time")),
-                note: String(f.get("note")),
-                ...(edit.idea || !Number(f.get("day")) || f.has("bookmark")
-                  ? {
-                      idea: {
-                        ...edit.idea,
-                        category: String(
-                          f.get("category") || edit.idea?.category || "Other",
-                        ),
-                        priority: (f.get("priority") ||
-                          edit.idea?.priority ||
-                          "Interested") as "Interested" | "Must do" | "Maybe",
-                        source: String(f.get("source") || "") || undefined,
-                        bookmarked: !Number(f.get("day")) || f.has("bookmark"),
-                      },
-                    }
-                  : {}),
-                locked: f.has("locked") || undefined,
-                durationMinutes: f.get("duration")
-                  ? Number(f.get("duration"))
-                  : undefined,
-                anchorId:
-                  f.get("time") ||
-                  f.has("locked") ||
-                  Number(f.get("day")) !== edit.day
-                    ? undefined
-                    : String(f.get("anchor") || "") || undefined,
-              });
-            }}
-          >
-            <label>
-              Title
-              <input
-                name="title"
-                defaultValue={edit.title}
-                data-autofocus={edit.title ? undefined : true}
-                pattern=".*\S.*"
-                title="Enter a title"
-                required
-                maxLength={180}
-              />
-            </label>
-            <label>
-              Address or link
-              <input name="address" defaultValue={edit.address} />
-            </label>
-            <label>
-              Location accuracy
-              <select
-                name="locationPrecision"
-                defaultValue={edit.locationPrecision || "auto"}
-              >
-                <option value="auto">Automatic / unspecified</option>
-                <option value="approximate">
-                  Approximate area or access point
-                </option>
-                <option value="confirmed">Confirmed location</option>
-              </select>
-            </label>
-            <label>
-              Day
-              <select aria-label="Day" name="day" defaultValue={edit.day}>
-                <option value="0">Unscheduled</option>
-                {dayList(t).map((v, i) => (
-                  <option key={i} value={i + 1}>
-                    Day {i + 1} · {v}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label>
-              Time · {t.zone}
-              <input type="time" name="time" defaultValue={edit.time} />
-            </label>
-            <label>
-              Visit or booking duration (minutes)
-              <input
-                type="number"
-                name="duration"
-                min={1}
-                max={1440}
-                defaultValue={edit.durationMinutes}
-              />
-            </label>
-            {edit.day > 0 && !fixed(edit) && (
-              <label>
-                Place before commitment
-                <select name="anchor" defaultValue={edit.anchorId || ""}>
-                  <option value="">No fixed anchor</option>
-                  {ordered(t, edit.day)
-                    .filter((i) => i.time && i.id !== edit.id)
-                    .map((i) => (
-                      <option key={i.id} value={i.id}>
-                        {clock(i.time)} · {i.title}
-                      </option>
-                    ))}
-                </select>
-              </label>
-            )}
-            <label className="check">
-              <input
-                type="checkbox"
-                name="bookmark"
-                defaultChecked={!edit.day || edit.idea?.bookmarked}
-              />{" "}
-              Save in Places
-            </label>
-            <label>
-              Category
-              <input
-                name="category"
-                defaultValue={edit.idea?.category || "Other"}
-              />
-            </label>
-            <label>
-              Priority
-              <select
-                name="priority"
-                defaultValue={edit.idea?.priority || "Interested"}
-              >
-                <option>Must do</option>
-                <option>Interested</option>
-                <option>Maybe</option>
-              </select>
-            </label>
-            <label>
-              Source link
-              <input
-                type="url"
-                name="source"
-                pattern="https://.*"
-                defaultValue={edit.idea?.source}
-              />
-            </label>
-            <label>
-              Notes
-              <textarea name="note" defaultValue={edit.note} />
-            </label>
-            <label className="check">
-              <input
-                type="checkbox"
-                name="locked"
-                defaultChecked={edit.locked}
-              />
-              Booked · keep this day when replanning
-            </label>
-            {edit.day > 0 &&
-              !edit.time &&
-              t.items.some((i) => i.id === edit.id) && (
-                <div className="chips">
-                  {([-1, 1] as const).map((step) => (
-                    <button
-                      key={step}
-                      type="button"
-                      className="outline"
-                      onClick={() => {
-                        reorder(edit.id, step);
-                        change(undefined);
-                      }}
-                    >
-                      {step < 0 ? <ArrowUp /> : <ArrowDown />}
-                      {step < 0 ? "Move earlier" : "Move later"}
-                    </button>
-                  ))}
-                </div>
-              )}
-            <button className="primary">Save stop</button>
-            {edit.day > 0 &&
-              !fixed(edit) &&
-              t.items.some((i) => i.id === edit.id) && (
-                <button
-                  type="button"
-                  className="outline"
-                  onClick={() =>
-                    item({
-                      ...edit,
-                      day: 0,
-                      anchorId: undefined,
-                      idea: {
-                        category: "Other",
-                        priority: "Interested",
-                        ...edit.idea,
-                        bookmarked: true,
-                      },
-                    })
-                  }
-                >
-                  Return to Saved places
-                </button>
-              )}
-            <button type="button" onClick={() => item(edit, true)}>
-              Remove
-            </button>
-          </form>
-        </Sheet>
+          save={item}
+          remove={() => item(edit, true)}
+          reorder={(step) => { reorder(edit.id, step); change(undefined); }}
+        />
       )}
       {config && (
         <Sheet title="Trip settings" close={() => show(false)}>

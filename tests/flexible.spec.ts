@@ -24,8 +24,11 @@ test("mixed planning: saved places, booking, gap assignment and undo", async ({
   await page.getByRole("button", { name: "View trip" }).click();
   await page.getByRole("button", { name: "Day 2", exact: true }).click();
   await page.getByRole("button", { name: "Add stop", exact: true }).click();
+  await page.getByRole("button", { name: "Add a custom stop" }).click();
   await page.getByLabel("Title").fill("Sugarloaf Mountain");
+  await page.getByText("Time & duration", { exact: true }).click();
   await page.locator("input[name=time]").fill("16:00");
+  await page.getByText("More options", { exact: true }).click();
   await page.getByLabel("Booked · keep this day when replanning").check();
   await page.getByRole("button", { name: "Save stop" }).click();
   await page
@@ -50,6 +53,7 @@ test("mixed planning: saved places, booking, gap assignment and undo", async ({
     "Sugarloaf Mountain",
   ]);
   await page.locator(".what", { hasText: "Parque Lage" }).click();
+  await page.getByText("More options", { exact: true }).click();
   await page.getByRole("button", { name: "Return to Saved places" }).click();
   await expect(page.locator(".entry b")).toHaveText([
     "Bar Urca",
@@ -91,7 +95,9 @@ test("planned blank trip, manual editing across all days and unsupported discove
   for (let day = 1; day <= 2; day++) {
     await page.getByRole("button", { name: "Day " + day, exact: true }).click();
     await page.getByRole("button", { name: "Add stop", exact: true }).click();
+    await page.getByRole("button", { name: "Add a custom stop" }).click();
     await page.getByLabel("Title").fill("Appointment " + day);
+    await page.getByText("Time & duration", { exact: true }).click();
     await page.locator("input[name=time]").fill("09:23");
     await page.getByRole("button", { name: "Save stop" }).click();
     await expect(page.locator(".entry")).toContainText("9:23 AM");
@@ -198,8 +204,11 @@ test("Brazil timing is recalculated from entered legs and a changed origin", asy
   await page.getByLabel("Preview start").fill("11:00");
   await page.getByRole("button", { name: "Save day settings" }).click();
   await page.getByRole("button", { name: "Add stop", exact: true }).click();
+  await page.getByRole("button", { name: "Add a custom stop" }).click();
   await page.getByLabel("Title").fill("Sugarloaf Mountain");
+  await page.getByText("Time & duration", { exact: true }).click();
   await page.locator("input[name=time]").fill("16:00");
+  await page.getByText("More options", { exact: true }).click();
   await page.getByLabel("Booked · keep this day when replanning").check();
   await page.getByRole("button", { name: "Save stop" }).click();
   for (const [title, duration] of [
@@ -207,8 +216,11 @@ test("Brazil timing is recalculated from entered legs and a changed origin", asy
     ["Bar Urca", "60"],
   ]) {
     await page.getByRole("button", { name: "Add stop", exact: true }).click();
+    await page.getByRole("button", { name: "Add a custom stop" }).click();
     await page.getByLabel("Title").fill(title);
+    await page.getByText("Time & duration", { exact: true }).click();
     await page.getByLabel("Visit or booking duration (minutes)").fill(duration);
+    await page.getByText("More options", { exact: true }).click();
     await page
       .getByLabel("Place before commitment")
       .selectOption({ label: "4:00 PM · Sugarloaf Mountain" });

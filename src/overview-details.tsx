@@ -17,6 +17,7 @@ import {
   emptyDetails,
   overnightOffset,
   totals,
+  plannedTotals,
   validateDetails,
   visaGuidance,
   type TravelDetails,
@@ -26,6 +27,7 @@ import {
 } from "./overview-model";
 import { download } from "./store";
 import { AtlasCalendar } from "./calendar";
+import { priceLabel } from "./stop-price";
 import { archivedCostPreview } from "./overview-archive";
 
 type Props = {
@@ -132,8 +134,13 @@ export function TravelDetailsPanel({
   const [formError, setFormError] = useState("");
   const [packing, setPacking] = useState("");
   const actual = stage === "active" || stage === "past";
-  const { values, total, partial } = totals(details, actual);
-  const otherTotal = totals(details, !actual);
+  const planned = plannedTotals(details, trip);
+  const recorded = totals(details, true);
+  const { values, total, partial } = actual ? recorded : planned;
+  const otherTotal = actual ? planned : recorded;
+  const displayRange = (minimum: number, maximum: number, currency = details.currency) =>
+    minimum === maximum ? money(minimum, currency) : money(minimum, currency) + "–" + money(maximum, currency);
+  const maximum = actual ? total : planned.maximum;
   const updateList = <T extends { id: string }>(list: T[], row: T) =>
     list.some((v) => v.id === row.id)
       ? list.map((v) => (v.id === row.id ? row : v))
@@ -251,7 +258,7 @@ export function TravelDetailsPanel({
           </div>
           <div className="overview-heading">
             <strong>
-              {money(total, details.currency)} {actual ? "spent" : "planned"}
+              {displayRange(total, maximum)} {actual ? "spent" : "planned"}
             </strong>
             <small>
               {details.budget === undefined
@@ -266,19 +273,20 @@ export function TravelDetailsPanel({
             <>
               <progress
                 max={Math.max(details.budget, 1)}
-                value={Math.min(total, Math.max(details.budget, 1))}
+                value={Math.min(maximum, Math.max(details.budget, 1))}
               />
               <small>
-                {money(Math.abs(details.budget - total), details.currency)}{" "}
-                {total > details.budget ? "over budget" : "remaining"}
+                {maximum !== total
+                  ? displayRange(details.budget - maximum, details.budget - total) + " remaining (estimated)"
+                  : money(Math.abs(details.budget - total), details.currency) + (total > details.budget ? " over budget" : " remaining")}
                 {details.scope && " · " + details.scope}
               </small>
             </>
           )}
-          {details.costs.length > 0 && (
+          {(details.costs.length > 0 || planned.stops.length > 0) && (
             <small className="overview-muted">
               {actual ? "Planned " : "Recorded spending "}
-              {money(otherTotal.total, details.currency)} {details.currency}
+              {displayRange(otherTotal.total, actual ? planned.maximum : otherTotal.total)} {details.currency}
               {otherTotal.partial ? " · Partial" : ""}
             </small>
           )}
@@ -304,10 +312,20 @@ export function TravelDetailsPanel({
                   <Icon />
                 </span>
                 <span>{category}</span>
-                <b>{money(values[i], details.currency)}</b>
+                <b>{displayRange(values[i], actual ? values[i] : planned.highValues[i])}</b>
               </div>
             );
           })}
+          {Object.entries(planned.otherCurrencies).map(([currency, range]) => (
+            <p className="overview-muted" key={currency}>Additional planned stop costs · {displayRange(...range, currency)} {currency}. Enter an exchange rate in the stop to include these in the budget currency.</p>
+          ))}
+          {planned.stops.length > 0 && <details className="overview-accordion" open>
+            <summary>Planned itinerary costs · {planned.stops.length}<ChevronDown /></summary>
+            {planned.stops.map(entry => <div className="overview-record" key={entry.id}>
+              <div><b>{entry.title}</b><small>Day {entry.day} · {priceLabel(entry.price!)}</small></div>
+              <Link className="blue" to={base + "?day=" + entry.day + "&edit=" + encodeURIComponent(entry.id)}>Edit stop</Link>
+            </div>)}
+          </details>}
           <details className="overview-accordion">
             <summary>
               Recorded expenses · {details.costs.length}

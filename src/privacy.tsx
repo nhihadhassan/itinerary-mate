@@ -86,10 +86,11 @@ export function Privacy() {
         an Atlas account and join as an editor. Trip members can change itinerary
         activities, and Atlas keeps a change history with the member's account,
         display name, time and previous and updated activity.
-        The published itinerary includes names, activity notes and addresses.
+        The published itinerary includes names, activity notes, addresses, selected place photos and stop price estimates or confirmed quotes.
         Personal overview records, profile photos and tickets stay private.
         Owners can revoke access or replace invitation links. Previously downloaded
         copies cannot be recalled. Legacy shared copies can be managed from Profile.
+
       </p>
 
       <h2>Services Atlas relies on</h2>
@@ -120,7 +121,19 @@ export function Privacy() {
           Automatic address lookup sends saved place addresses and destination
           context to Photon, which searches OpenStreetMap data. The browser
           saves matches locally. Turn off Automatically locate addresses on the
-          map to stop new searches.
+          map to stop automatic address searches. Searching for a place in Add stop also sends the search text and destination context to Photon.
+        </li>
+        <li>
+          When you select a public place, Atlas may look up its name on Wikipedia
+          and request matching image information from Wikimedia Commons. Wikimedia
+          receives the selected place name or image request. Atlas checks the
+          place coordinates for a match on your device. Image credits and selected
+          photo references are stored with the stop.
+        </li>
+        <li>
+          The Bank of Canada publishes indicative exchange rates. Atlas requests
+          the public daily rates and caches them on your device for planning
+          conversions. The request does not contain your trip, expenses or budget.
         </li>
         <li>
           Network route calculation sends the endpoints of walking and driving

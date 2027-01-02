@@ -21,7 +21,7 @@ export function photoFor(id?: string): ExperiencePhoto | undefined {
   return id ? photos[id] : undefined;
 }
 export function entryPhoto(entry: Entry) {
-  return photoFor(experienceFor(entry)?.id);
+  return photoFor(experienceFor(entry)?.id) || entry.photoRef;
 }
 
 export function PlacePhoto({
@@ -47,7 +47,7 @@ export function PhotoCredit({photo}: {photo: ExperiencePhoto}) {
     {photo.context && <p>{photo.caption}</p>}
     <small>Photo by {photo.author} · <a href={photo.source} target="_blank" rel="noreferrer">Wikimedia Commons</a>
       {" · "}{photo.licenseUrl ? <a href={photo.licenseUrl} target="_blank" rel="noreferrer">{photo.license}</a> : photo.license}
-      {" · "}Resized for Atlas
+      {photo.path.startsWith("/") && " · Resized for Atlas"}
     </small>
   </div>;
 }

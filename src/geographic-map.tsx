@@ -176,7 +176,7 @@ export function GeographicMap({
           point: routeStopPoint(trip, stop.name),
         }));
   const networkLegs = routeLegs(routeStops, (from, to) =>
-    inferMode(
+    (filter === "day" && trip.items.find(i => i.id === to.id)?.incomingMode) || inferMode(
       from,
       to,
       filter === "all"

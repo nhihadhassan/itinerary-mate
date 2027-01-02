@@ -157,6 +157,7 @@ test("saved addresses are located automatically and reused without a new lookup"
   await page.getByRole("radio", { name: /Plan day by day/ }).check();
   await page.getByRole("button", { name: "Create trip" }).click();
   await page.getByRole("button", { name: "Add stop", exact: true }).click();
+  await page.getByRole("button", { name: "Add a custom stop" }).click();
   await page.getByLabel("Title").fill("City Hall visit");
   await page.getByLabel("Address or link").fill(address);
   await page.getByRole("button", { name: "Save stop" }).click();
@@ -183,6 +184,7 @@ test("saved addresses are located automatically and reused without a new lookup"
     .getByRole("checkbox", { name: "Automatically locate addresses" })
     .uncheck();
   await page.getByRole("button", { name: "View or assign place" }).click();
+  await page.getByRole("button", { name: "Edit place details" }).click();
   await page
     .getByLabel("Address or link")
     .fill("200 Queen Street West, Toronto, Canada");
@@ -268,6 +270,7 @@ test("walking and driving geometries follow the network, with per-leg modes and 
     ["Walk B", "43.655000, -79.385000"],
   ]) {
     await page.getByRole("button", { name: "Add stop", exact: true }).click();
+    await page.getByRole("button", { name: "Add a custom stop" }).click();
     await page.getByLabel("Title").fill(title);
     await page.getByLabel("Address or link").fill(address);
     await page.getByRole("button", { name: "Save stop" }).click();
